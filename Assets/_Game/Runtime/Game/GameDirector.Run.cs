@@ -46,7 +46,7 @@ namespace DiceMania.Game
             Run.CopyLevel = Mathf.Max(1, Run.MaxFaceLevel("copy"));
 
             Ecs.SpawnPlayer(ch, Run.MaxHP);
-            Ability = null;
+            ClearAbilities();
             LastRoll = null;
             DiceCubes.Show(null);
             RefreshBuild();
@@ -129,7 +129,7 @@ namespace DiceMania.Game
 
             // Steady spawning: a calm start, then it climbs with the wave and with your level.
             bool grace = Run.Wave == 1 && WaveElapsed < GameDatabase.Cfg("FirstWaveGrace", 5);
-            int lv = Mathf.Max(0, Run.Level - 1);
+            int lv = ScaledLevels;
             float progress = wd.Duration > 0f ? Mathf.Clamp01(WaveElapsed / wd.Duration) : Mathf.Clamp01(WaveElapsed / 90f);
             float rate = Mathf.Lerp(wd.SpawnRateStart, wd.SpawnRateEnd, progress) * (1f + GameDatabase.Cfg("LevelSpawnGrowth", 0.03f) * lv);
             if (!grace) spawnAcc += rate * dt;
@@ -172,9 +172,11 @@ namespace DiceMania.Game
         }
 
         // ---- Escalation with the player's level (Config: Level*Growth) ----
-        float LevelHpMult => Mathf.Pow(1f + GameDatabase.Cfg("LevelHpGrowth", 0.055f), Mathf.Max(0, Run.Level - 1));
-        float LevelDmgMult => Mathf.Pow(1f + GameDatabase.Cfg("LevelDamageGrowth", 0.02f), Mathf.Max(0, Run.Level - 1));
-        float LevelSpeedMult => Mathf.Min(1.3f, 1f + GameDatabase.Cfg("LevelSpeedGrowth", 0.006f) * Mathf.Max(0, Run.Level - 1));
+        /// <summary>Levels that count toward enemy scaling: none until Config LevelScaleStart, then one per level.</summary>
+        int ScaledLevels => Mathf.Max(0, Run.Level - Mathf.Max(1, Mathf.RoundToInt(GameDatabase.Cfg("LevelScaleStart", 5))));
+        float LevelHpMult => Mathf.Pow(1f + GameDatabase.Cfg("LevelHpGrowth", 0.03f), ScaledLevels);
+        float LevelDmgMult => Mathf.Pow(1f + GameDatabase.Cfg("LevelDamageGrowth", 0.01f), ScaledLevels);
+        float LevelSpeedMult => Mathf.Min(1.25f, 1f + GameDatabase.Cfg("LevelSpeedGrowth", 0.003f) * ScaledLevels);
 
         /// <summary>Every regular spawn goes through here: wave multipliers x level multipliers.</summary>
         Unity.Entities.Entity SpawnScaled(EnemyDef def, float2 pos, bool elite) =>
@@ -403,7 +405,7 @@ namespace DiceMania.Game
             Ecs.ClearRun();
             EndCopy();
             Run = null;
-            Ability = null;
+            ClearAbilities();
             Floaters.Clear();
             Rig.Snap(Vector3.zero);
             SetState(GameState.MainMenu);

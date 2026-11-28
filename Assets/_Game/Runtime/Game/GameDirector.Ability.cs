@@ -1,12 +1,14 @@
+using System.Collections.Generic;
 using DiceMania.Data;
 using DiceMania.ECS;
 using DiceMania.Presentation;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
 namespace DiceMania.Game
 {
-    /// <summary>The face you rolled: your current ability until the next roll. Used by clicking / tapping, with a cooldown.</summary>
+    /// <summary>The face a die rolled: an ability until the next roll. Used by key / button / click, with a cooldown.</summary>
     public class ActiveAbility
     {
         public FaceDef Face;
@@ -26,43 +28,119 @@ namespace DiceMania.Game
 
     public partial class GameDirector
     {
-        public ActiveAbility Ability { get; private set; }
+        /// <summary>Most ability slots (one per die; Config MaxDice is capped to this).</summary>
+        public const int MaxAbilitySlots = 3;
+
+        /// <summary>Key names per slot, for the HUD (Q / E / R and 1 / 2 / 3).</summary>
+        public static readonly string[] SlotKeys = { "Q", "E", "R" };
+
+        /// <summary>One ability per die: slot i holds what die i rolled (null = nothing / used up).</summary>
+        public readonly ActiveAbility[] Abilities = new ActiveAbility[MaxAbilitySlots];
+
+        /// <summary>The slot a click / tap on the battlefield uses (the last one picked by key or button).</summary>
+        public int SelectedSlot { get; private set; }
+
+        /// <summary>The selected slot's ability (what a click on the battlefield uses).</summary>
+        public ActiveAbility Ability => Abilities[SelectedSlot];
+
+        /// <summary>Screen point to ability button index (set by the HUD), so a press on a button never reaches the battlefield.</summary>
+        public static System.Func<Vector2, int> AbilityButtonHitTest;
+        public static int AbilityButtonAt(Vector2 screen) => AbilityButtonHitTest != null ? AbilityButtonHitTest(screen) : -1;
+
         bool meleeFlip;
         bool pressStartedOnHud;
         static readonly float4 IdleGunColor = new float4(0.85f, 0.92f, 1f, 0.35f);
 
-        /// <summary>After the dice land: the strongest rolled face (most matches, then highest level) becomes the ability.</summary>
+        void ClearAbilities()
+        {
+            for (int i = 0; i < Abilities.Length; i++) Abilities[i] = null;
+            SelectedSlot = 0;
+        }
+
+        /// <summary>
+        /// After the dice land every die's face becomes that slot's ability. Faces shown by several dice get the combo
+        /// power (Doubles / Jackpot) in each of their slots; Snake Eyes adds levels to all of them.
+        /// </summary>
         void SetAbility(RollOutcome o)
         {
-            FaceActivation best = null;
-            foreach (var a in o.Activations)
-                if (best == null || a.Matches > best.Matches || (a.Matches == best.Matches && a.Level > best.Level)) best = a;
-            if (best == null) { SpendAbility(); return; }
-            var f = best.Face;
-            Ability = new ActiveAbility
+            var picks = new List<(int slot, FaceActivation act, int level)>();
+            if (o.Rolls.Count > 0)
             {
-                Face = f, Level = best.Level, Power = best.Power * Run.FacePower, Jackpot = best.Jackpot,
-                UsesLeft = f.Uses > 0 ? f.Uses + (best.Jackpot ? 1 : 0) : -1,
-                Cooldown = f.CooldownAt(best.Level), CooldownLeft = 0f, ReadyPulse = 1f,
-            };
-            if (f.Id == "copy") Run.CopyLevel = Mathf.Max(1, best.Level);
+                foreach (var r in o.Rolls)
+                {
+                    if (r.DieIndex >= MaxAbilitySlots || r.DieIndex >= Run.Dice.Count) continue;
+                    var fs = Run.Dice[r.DieIndex].Slots[r.SlotIndex];
+                    var act = o.Activations.Find(x => x.Face == fs.Face);
+                    if (act == null) continue;
+                    int lvl = fs.Level + (o.SnakeEyes ? Mathf.RoundToInt(GameDatabase.Cfg("SnakeEyesLevelBonus", 2)) : 0);
+                    picks.Add((r.DieIndex, act, Mathf.Max(lvl, 1)));
+                }
+            }
+            else
+            {
+                for (int i = 0; i < o.Activations.Count && i < MaxAbilitySlots; i++) picks.Add((i, o.Activations[i], o.Activations[i].Level));
+            }
+
+            for (int i = 0; i < Abilities.Length; i++) Abilities[i] = null;
+            if (picks.Count == 0) { SelectedSlot = 0; SpendAbility(0); return; }
+            var names = new List<string>();
+            foreach (var p in picks)
+            {
+                var f = p.act.Face;
+                Abilities[p.slot] = new ActiveAbility
+                {
+                    Face = f, Level = p.level, Power = p.act.Power * Run.FacePower, Jackpot = p.act.Jackpot,
+                    UsesLeft = f.Uses > 0 ? f.Uses + (p.act.Jackpot ? 1 : 0) : -1,
+                    Cooldown = f.CooldownAt(p.level), CooldownLeft = 0f, ReadyPulse = 1f,
+                };
+                if (f.Id == "copy") Run.CopyLevel = Mathf.Max(Run.CopyLevel, p.level);
+                names.Add(f.Name.ToUpper());
+            }
+            if (Abilities[SelectedSlot] == null) SelectFirstAbility();
+
             float2 pp = Ecs.PlayerPos;
             Floaters.RemoveAll(x => x.AbilityName);
             Floaters.Add(new FloatingText
             {
-                World = new Vector3(pp.x, 2.2f, pp.y), Vel = new Vector3(0f, 3f, 0f), Text = f.Name.ToUpper(), Color = f.Color,
-                Size = 1.5f, Pop = 1.2f, Life = 1.1f, AbilityName = true,
+                World = new Vector3(pp.x, 2.2f, pp.y), Vel = new Vector3(0f, 3f, 0f), Text = string.Join(" + ", names),
+                Color = picks[0].act.Face.Color, Size = picks.Count > 1 ? 1.25f : 1.5f, Pop = 1.2f, Life = 1.1f, AbilityName = true,
             });
             string combo = string.IsNullOrEmpty(o.ComboText) ? "" : o.ComboText + "  ";
-            string hint = f.Id == "copy" ? "  -  hold on an enemy, release" : "  -  click / tap to use";
-            ShowBanner(combo + f.Name.ToUpper() + (MetaProgress.Data.SeenTutorial ? "" : hint), f.Color, 1.8f);
-            Ecs.SetGunStyle(F4(f.Color, 0.75f), 1f);
+            var first = picks[0].act.Face;
+            string hint = picks.Count > 1 ? "  -  Q / E / R, 1 / 2 / 3 or tap the buttons"
+                : first.Id == "copy" ? "  -  hold on an enemy, release" : "  -  click / tap to use";
+            ShowBanner(combo + string.Join(" + ", names) + (MetaProgress.Data.SeenTutorial ? "" : hint), first.Color, 1.8f);
+            UpdateGunStyle();
         }
 
-        void SpendAbility()
+        void SelectFirstAbility()
         {
-            Ability = null;
-            if (Ecs != null && Ecs.Player != Unity.Entities.Entity.Null) Ecs.SetGunStyle(IdleGunColor, 0f);
+            for (int i = 0; i < Abilities.Length; i++) if (Abilities[i] != null) { SelectedSlot = i; return; }
+            SelectedSlot = 0;
+        }
+
+        void SelectSlot(int i)
+        {
+            if (i == SelectedSlot) return;
+            SelectedSlot = i;
+            UpdateGunStyle();
+        }
+
+        /// <summary>The gun glows in the selected ability's colour (dim while it recharges).</summary>
+        void UpdateGunStyle()
+        {
+            if (Ecs == null || Ecs.Player == Unity.Entities.Entity.Null) return;
+            var a = Ability;
+            if (a == null) Ecs.SetGunStyle(IdleGunColor, 0f);
+            else if (!a.Ready && a.Cooldown > 0.2f) Ecs.SetGunStyle(F4(a.Face.Color, 0.12f), 0f);
+            else Ecs.SetGunStyle(F4(a.Face.Color, 0.75f), 1f);
+        }
+
+        void SpendAbility(int slot)
+        {
+            if (slot >= 0 && slot < Abilities.Length) Abilities[slot] = null;
+            if (Ability == null) SelectFirstAbility();
+            UpdateGunStyle();
         }
 
         /// <summary>Clicking / tapping the dice circles (bottom corners) rolls instead of using the ability.</summary>
@@ -72,30 +150,56 @@ namespace DiceMania.Game
             return screen.magnitude < 125f * s || Vector2.Distance(screen, new Vector2(Screen.width, 0f)) < 135f * s;
         }
 
+        /// <summary>Any HUD control a press should not go through (roll circles, ability buttons).</summary>
+        public static bool IsOverHudControl(Vector2 screen) => IsOverRollButton(screen) || AbilityButtonAt(screen) >= 0;
+
         void UpdateAbility(float rdt, Vector3 mouseWorld)
         {
-            if (GameInput.LmbDown) pressStartedOnHud = IsOverRollButton(GameInput.MousePos) && !GameInput.PadAiming;
-            if (GameInput.LmbDown && pressStartedOnHud) TryRoll();
-
-            var a = Ability;
-            if (a == null) return;
-            a.ReadyPulse = Mathf.Max(0f, a.ReadyPulse - rdt * 2.5f);
-            a.UsedPulse = Mathf.Max(0f, a.UsedPulse - rdt * 4f);
-            a.DenyPulse = Mathf.Max(0f, a.DenyPulse - rdt * 4f);
-            if (a.CooldownLeft > 0f)
+            if (GameInput.LmbDown)
             {
-                // Game time: freezes, slow motion and pauses hold the cooldown too.
-                a.CooldownLeft -= Time.deltaTime;
-                if (a.CooldownLeft <= 0f)
+                int button = GameInput.PadAiming ? -1 : AbilityButtonAt(GameInput.MousePos);
+                bool roll = !GameInput.PadAiming && IsOverRollButton(GameInput.MousePos);
+                pressStartedOnHud = roll || button >= 0;
+                if (roll) TryRoll();
+                else if (button >= 0) PressAbilitySlot(button, true, mouseWorld);
+            }
+
+            for (int i = 0; i < Abilities.Length; i++)
+            {
+                var s = Abilities[i];
+                if (s == null) continue;
+                s.ReadyPulse = Mathf.Max(0f, s.ReadyPulse - rdt * 2.5f);
+                s.UsedPulse = Mathf.Max(0f, s.UsedPulse - rdt * 4f);
+                s.DenyPulse = Mathf.Max(0f, s.DenyPulse - rdt * 4f);
+                if (s.CooldownLeft > 0f)
                 {
-                    a.CooldownLeft = 0f;
-                    a.ReadyPulse = 1f;
-                    Ecs.SetGunStyle(F4(a.Face.Color, 0.75f), 1f);
-                    Audio.Play(SfxPlayer.Id.Ready, 0.05f, 0.45f);
+                    // Game time: freezes, slow motion and pauses hold the cooldown too.
+                    s.CooldownLeft -= Time.deltaTime;
+                    if (s.CooldownLeft <= 0f)
+                    {
+                        s.CooldownLeft = 0f;
+                        s.ReadyPulse = 1f;
+                        if (i == SelectedSlot) UpdateGunStyle();
+                        Audio.Play(SfxPlayer.Id.Ready, 0.05f, 0.45f);
+                    }
                 }
             }
-            if (a.Face.Id == "copy") return; // Morph is hold-to-aim, release-to-fire (UpdateCopy)
-            if (RollAnimTime > 0f || pressStartedOnHud) return;
+            if (RollAnimTime > 0f) return;
+
+            // Keys: Q / E / R or 1 / 2 / 3 use that slot at the cursor (Auto faces keep going while the key is held).
+            for (int i = 0; i < MaxAbilitySlots; i++)
+            {
+                if (GameInput.SlotDown[i]) PressAbilitySlot(i, false, mouseWorld);
+                else if (GameInput.SlotHeld[i])
+                {
+                    var s = Abilities[i];
+                    if (s != null && s.Face.Auto && s.Ready && s.Face.Id != "copy") UseAbility(i, new float2(mouseWorld.x, mouseWorld.z));
+                }
+            }
+
+            // A click / tap on the battlefield uses the selected slot.
+            var a = Ability;
+            if (a == null || a.Face.Id == "copy" || pressStartedOnHud) return; // Morph is hold-to-aim, release (UpdateCopy)
             // A press always counts (a quick tap can start and end inside one frame); Auto faces also repeat while held.
             bool press = GameInput.LmbDown || (a.Face.Auto && GameInput.LmbHeld);
             if (!press) return;
@@ -104,12 +208,51 @@ namespace DiceMania.Game
                 if (GameInput.LmbDown) { a.DenyPulse = 1f; Audio.Play(SfxPlayer.Id.Deny, 0.15f, 0.35f); }
                 return;
             }
-            UseAbility(new float2(mouseWorld.x, mouseWorld.z));
+            UseAbility(SelectedSlot, new float2(mouseWorld.x, mouseWorld.z));
         }
 
-        void UseAbility(float2 aim)
+        /// <summary>
+        /// A key or HUD button for slot <paramref name="slot"/>: selects it and uses it right away - at the cursor for keys,
+        /// at the nearest enemy for buttons (the finger is on the button). Morph: the key is held to aim and released to
+        /// dash; its button arms it, so the next hold on the battlefield aims it.
+        /// </summary>
+        public void PressAbilitySlot(int slot, bool fromButton, Vector3 mouseWorld)
         {
-            var a = Ability;
+            if (State != GameState.Playing || Run == null || slot < 0 || slot >= MaxAbilitySlots || RollAnimTime > 0f) return;
+            var a = Abilities[slot];
+            if (a == null)
+            {
+                if (slot < Run.Dice.Count) Audio.Play(SfxPlayer.Id.Deny, 0.15f, 0.3f);
+                return;
+            }
+            SelectSlot(slot);
+            if (!a.Ready) { a.DenyPulse = 1f; Audio.Play(SfxPlayer.Id.Deny, 0.15f, 0.35f); return; }
+            if (a.Face.Id == "copy")
+            {
+                if (fromButton) { a.ReadyPulse = 1f; ShowBanner("MORPH - hold on an enemy, release to dash", a.Face.Color, 1.4f); }
+                else if (Copy == CopyPhase.None) BeginCopyAim(slot, slot);
+                return;
+            }
+            UseAbility(slot, fromButton ? AutoAimTarget() : new float2(mouseWorld.x, mouseWorld.z));
+        }
+
+        /// <summary>Button presses aim at the nearest enemy (or straight ahead).</summary>
+        float2 AutoAimTarget()
+        {
+            float2 pp = Ecs.PlayerPos, best = pp + Ecs.AimDir * 6f;
+            float bd = 18f * 18f;
+            using (var ep = Ecs.EnemyPositions(Allocator.Temp))
+                for (int i = 0; i < ep.Length; i++)
+                {
+                    float d = math.distancesq(ep[i].Value, pp);
+                    if (d < bd) { bd = d; best = ep[i].Value; }
+                }
+            return best;
+        }
+
+        void UseAbility(int slot, float2 aim)
+        {
+            var a = Abilities[slot];
             if (a == null) return;
             ActivateFace(a.Face, a.Level, a.Power, a.Jackpot, aim);
             if (UnityEngine.Random.value < Run.EchoChance)
@@ -117,17 +260,40 @@ namespace DiceMania.Game
                 ActivateFace(a.Face, a.Level, a.Power, false, aim);
                 ShowBanner("ECHO! " + a.Face.Name, a.Face.Color, 1f);
             }
-            StartAbilityCooldown();
-            if (a.UsesLeft > 0 && --a.UsesLeft == 0) SpendAbility();
+            StartAbilityCooldown(a);
+            if (a.UsesLeft > 0 && --a.UsesLeft == 0) SpendAbility(slot);
         }
 
-        void StartAbilityCooldown()
+        void StartAbilityCooldown(ActiveAbility a)
         {
-            var a = Ability;
             if (a == null) return;
             a.CooldownLeft = a.Cooldown;
             a.UsedPulse = 1f;
-            if (a.Cooldown > 0.2f) Ecs.SetGunStyle(F4(a.Face.Color, 0.12f), 0f); // dim while it recharges
+            if (a == Ability) UpdateGunStyle();
+        }
+
+        // ------------------------------------------------------------------ extra dice
+
+        /// <summary>Double / Triple Dice: a copy of your first die's faces (Lv 1). Each die keeps its own ability.</summary>
+        void AddDie()
+        {
+            if (Run.Dice.Count >= Mathf.Min(MaxDice, MaxAbilitySlots)) return;
+            var d = new Die();
+            for (int i = 0; i < 6; i++) d.Slots[i] = new FaceSlot { Face = Run.Dice[0].Slots[i].Face, Level = 1, Weight = 1 };
+            Run.Dice.Add(d);
+            int n = Run.Dice.Count;
+            ShowBanner((n >= 3 ? "TRIPLE DICE" : "DOUBLE DICE") + $"  -  {n} abilities at once ({string.Join(" / ", SlotKeys, 0, n)})", Color.white, 2.2f);
+        }
+
+        /// <summary>Test / debug hook: add a die (Double / Triple Dice).</summary>
+        public void DebugAddDie() => AddDie();
+
+        static string ExtraDieTitle(int diceOwned) => diceOwned >= 2 ? "Triple Dice" : "Double Dice";
+
+        static string ExtraDieBody(int diceOwned)
+        {
+            int n = diceOwned + 1;
+            return $"Roll {n} dice at once and keep {n} abilities - use them with {string.Join(" / ", SlotKeys, 0, n)} (or 1-{n}) or tap their buttons";
         }
 
         // ------------------------------------------------------------------ gun-type / melee faces

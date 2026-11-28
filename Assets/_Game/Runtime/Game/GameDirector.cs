@@ -490,11 +490,12 @@ namespace DiceMania.Game
                 foreach (var p in Run.Passives) p.Def = GameDatabase.Passive(p.Def.Id) ?? p.Def;
                 for (int i = 0; i < Run.Relics.Count; i++) Run.Relics[i] = GameDatabase.Relic(Run.Relics[i].Id) ?? Run.Relics[i];
                 foreach (var d in Run.Dice) foreach (var s in d.Slots) s.Face = GameDatabase.Face(s.Face.Id) ?? s.Face;
-                if (Ability != null)
+                foreach (var ab in Abilities)
                 {
-                    Ability.Face = GameDatabase.Face(Ability.Face.Id) ?? Ability.Face;
-                    Ability.Cooldown = Ability.Face.CooldownAt(Ability.Level);
-                    Ability.CooldownLeft = Mathf.Min(Ability.CooldownLeft, Ability.Cooldown);
+                    if (ab == null) continue;
+                    ab.Face = GameDatabase.Face(ab.Face.Id) ?? ab.Face;
+                    ab.Cooldown = ab.Face.CooldownAt(ab.Level);
+                    ab.CooldownLeft = Mathf.Min(ab.CooldownLeft, ab.Cooldown);
                 }
                 RefreshBuild();
             }

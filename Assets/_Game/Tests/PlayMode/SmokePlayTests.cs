@@ -26,6 +26,7 @@ namespace DiceMania.Tests
         {
             public float T;
             public bool RollNext, LmbDownNext, LmbUpNext, LmbHeld, PauseNext, Still;
+            public int SlotDownNext = -1, SlotHeld = -1;
             public Vector2 Mouse;
 
             public void Apply()
@@ -37,6 +38,13 @@ namespace DiceMania.Tests
                 GameInput.LmbDown = LmbDownNext; LmbDownNext = false;
                 GameInput.LmbUp = LmbUpNext; LmbUpNext = false;
                 GameInput.LmbHeld = LmbHeld;
+                for (int i = 0; i < 3; i++)
+                {
+                    GameInput.SlotDown[i] = i == SlotDownNext;
+                    GameInput.SlotHeld[i] = i == SlotHeld || i == SlotDownNext;
+                    GameInput.SlotUp[i] = false;
+                }
+                SlotDownNext = -1;
             }
         }
 
@@ -523,7 +531,69 @@ namespace DiceMania.Tests
             StringAssert.StartsWith("Wave: 01", ui.WaveText.text);
             d.DebugSetAbility("melee", 1);
             yield return null;
-            Assert.IsTrue(ui.CooldownFill.gameObject.activeInHierarchy, "cooldown ring shows with an ability");
+            Assert.IsNotNull(ui.AbilityBar, "the HUD has the bottom-centre ability bar");
+            Assert.IsTrue(ui.AbilitySlots[0].Root.gameObject.activeInHierarchy, "one ability button per die");
+            Assert.IsFalse(ui.AbilitySlots[1].Root.gameObject.activeInHierarchy, "one die = one button");
+            Assert.AreEqual("MELEE", ui.AbilitySlots[0].Name.text);
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(90000)]
+        public IEnumerator TripleDiceGiveThreeAbilitiesUsedByKeysAndButtons()
+        {
+            var d = GameDirector.Instance;
+            var ui = Object.FindFirstObjectByType<UiRefs>();
+            var bot = new Bot { Still = true, Mouse = new Vector2(Screen.width * 0.6f, Screen.height * 0.6f) };
+            GameInput.Bot = bot.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            d.DebugAddDie();
+            d.DebugAddDie();
+            d.DebugAddDie(); // capped at three
+            Assert.AreEqual(3, d.Run.Dice.Count, "Triple Dice is the max");
+
+            // One roll fills all three slots.
+            bot.RollNext = true;
+            yield return WaitReal(1.2f);
+            for (int i = 0; i < 3; i++) Assert.IsNotNull(d.Abilities[i], $"die {i + 1} gives slot {i + 1} an ability");
+            yield return null;
+            for (int i = 0; i < 3; i++) Assert.IsTrue(ui.AbilitySlots[i].Root.gameObject.activeInHierarchy, $"button {i + 1} shows");
+            Capture("triple_dice_bar");
+
+            // E / 2 uses the second slot, at the cursor.
+            d.DebugSetAbility("melee", 1, 0);
+            d.DebugSetAbility("devour", 1, 1);
+            d.DebugSetAbility("mend", 1, 2);
+            bot.SlotDownNext = 1;
+            yield return null;
+            yield return null;
+            Assert.IsFalse(d.Abilities[1].Ready, "E uses slot 2");
+            Assert.IsTrue(d.Abilities[0].Ready, "slot 1 is untouched");
+            Assert.IsTrue(d.Abilities[2].Ready, "slot 3 is untouched");
+            Assert.AreEqual(1, d.SelectedSlot, "the used slot becomes the selected one");
+
+            // A tap on the third button (a press inside it) uses slot 3 and never reaches the battlefield.
+            var btn = ui.AbilitySlots[2].Background.rectTransform;
+            Vector2 center = RectTransformUtility.WorldToScreenPoint(null, btn.TransformPoint(btn.rect.center));
+            Assert.AreEqual(2, GameDirector.AbilityButtonAt(center), "the HUD reports the button under the finger");
+            bot.Mouse = center;
+            bot.LmbDownNext = true;
+            yield return null;
+            yield return null;
+            Assert.IsFalse(d.Abilities[2].Ready, "tapping button 3 uses slot 3");
+            Assert.IsTrue(d.Abilities[0].Ready, "the tap did not also use the selected slot");
+
+            // A click on the battlefield uses the selected slot (now 3, on cooldown) - so slot 1 stays ready.
+            bot.Mouse = new Vector2(Screen.width * 0.6f, Screen.height * 0.6f);
+            bot.LmbDownNext = true;
+            yield return null;
+            Assert.IsTrue(d.Abilities[0].Ready);
+            bot.SlotDownNext = 0;
+            yield return null;
+            yield return null;
+            Assert.IsFalse(d.Abilities[0].Ready, "Q uses slot 1");
+            Capture("triple_dice_used");
             d.QuitToMenu();
         }
 

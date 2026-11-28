@@ -72,10 +72,17 @@ Adding a **new face** needs one line of code in `GameDirector.Dice.cs → Activa
 | `MinLevel` / `LevelWeight` | From player level `MinLevel` on, the enemy joins every wave's mix with this weight (+`LevelEnemyWeightGrowth` per level above). 0 = only in the waves that list it |
 | `Model` | Prefab in `Resources/Models` to draw it with (empty = `Enemy_<Id>`, falling back to `Shape`) |
 
-Config keys for the curve: `LevelHpGrowth` / `LevelDamageGrowth` (compounding per level), `LevelSpawnGrowth`,
-`LevelMaxAliveGrowth`, `LevelEliteGrowth`, `LevelSpeedGrowth` (linear per level), `FirstWaveGrace`, `SpawnViewMargin`
+Config keys for the curve: `LevelScaleStart` (no level scaling before this level), `LevelHpGrowth` / `LevelDamageGrowth`
+(compounding per level past it), `LevelSpawnGrowth`, `LevelMaxAliveGrowth`, `LevelEliteGrowth`, `LevelSpeedGrowth` (linear per
+level past it), `FirstWaveGrace`, `SpawnViewMargin`
 (enemies spawn this far beyond the screen edge), `EnemyFireMaxDistance` (non-boss enemies only shoot from this close).
 Waves `EventShape` is always a pack walking in from off screen.
+
+### Double / Triple Dice
+Each die is one ability slot (max 3): after a roll every die's face is its own ability, used with Q / E / R, 1 / 2 / 3 or its
+button in the HUD's bottom-centre bar. Faces shown by several dice get the combo power in each slot.
+- Level-up card: `DoubleDiceLevel` (6) and `TripleDiceLevel` (14) = first level the card can show, `ExtraDieCardWeight` = how often.
+- Forge: the `ExtraDie` row in `Shop.csv`. `MaxDice` (3) caps both. A new die copies your first die's faces at Lv 1.
 
 ### Clones and decoys
 - **Weapons → `clones` (Shadow Clones, Kind `Clones`)**: Count = clones (1 + 1 per level, max 5), Damage / Cooldown = their shot.

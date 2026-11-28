@@ -37,6 +37,10 @@ namespace DiceMania.Tests
             var lateOnes = GameDatabase.Enemies.FindAll(e => !e.IsBoss && e.LevelWeight > 0f && e.MinLevel >= 8);
             Assert.GreaterOrEqual(lateOnes.Count, 3, "stronger enemy types join as the player levels up");
             Assert.Greater(GameDatabase.Cfg("LevelHpGrowth", 0f), 0f);
+            Assert.Greater(GameDatabase.Cfg("LevelScaleStart", 0f), 1f, "the first levels do not toughen the enemies");
+            Assert.LessOrEqual(GameDatabase.Cfg("LevelHpGrowth", 1f), 0.04f, "enemy HP grows gently per level");
+            Assert.Greater(GameDatabase.Cfg("DoubleDiceLevel", 0f), 1f, "Double Dice is offered on level-up cards");
+            Assert.Greater(GameDatabase.Cfg("TripleDiceLevel", 0f), GameDatabase.Cfg("DoubleDiceLevel", 0f));
             Assert.Greater(GameDatabase.Cfg("EnemyFireMaxDistance", 0f), 0f);
         }
 

@@ -25,6 +25,8 @@ namespace DiceMania.Game
         public Entity CopyTarget { get; private set; }
         public string CopyTargetName { get; private set; } = "";
         Entity copyShot, markerRing, markerBeam;
+        int copySlot = -1;   // the ability slot whose Morph is being aimed / used
+        int copyKey = -1;    // the slot key held to aim it (-1 = the mouse / touch / trigger)
         float copyFlightRealTime;
         float copyTimeScale = 1f;
 
@@ -143,14 +145,20 @@ namespace DiceMania.Game
             ActivateFace(f, level, 1f, false, aim);
         }
 
-        /// <summary>Test / debug hook: make a face the current ability, as if it had just been rolled.</summary>
-        public void DebugSetAbility(string faceId, int level = 1)
+        /// <summary>Test / debug hook: put a face in an ability slot (and select it), as if that die had just rolled it.</summary>
+        public void DebugSetAbility(string faceId, int level = 1, int slot = 0)
         {
             var f = GameDatabase.Face(faceId);
-            if (f == null || Run == null) return;
-            var o = new RollOutcome();
-            o.Activations.Add(new FaceActivation { Face = f, Level = level, Matches = 1, Power = 1f });
-            SetAbility(o);
+            if (f == null || Run == null || slot < 0 || slot >= MaxAbilitySlots) return;
+            Abilities[slot] = new ActiveAbility
+            {
+                Face = f, Level = level, Power = Run.FacePower, UsesLeft = f.Uses > 0 ? f.Uses : -1,
+                Cooldown = f.CooldownAt(level), ReadyPulse = 1f,
+            };
+            if (f.Id == "copy") Run.CopyLevel = Mathf.Max(1, level);
+            SelectedSlot = slot;
+            UpdateGunStyle();
+            ShowBanner(f.Name.ToUpper(), f.Color, 1.2f);
         }
 
         void ActivateFace(FaceDef f, int level, float power, bool jackpot, float2 aim)
@@ -364,13 +372,8 @@ namespace DiceMania.Game
             {
                 case CopyPhase.None:
                     if (Ability != null && Ability.Face.Id == "copy" && Ability.Ready && GameInput.LmbDown && RollAnimTime <= 0f
-                        && !IsOverRollButton(GameInput.MousePos))
-                    {
-                        Copy = CopyPhase.Aiming;
-                        copyTimeScale = GameDatabase.Cfg("CopyAimTimeScale", 0.3f);
-                        markerRing = Ecs.MakeMarker(ShapeId.Ring, new float4(1f, 0.3f, 0.45f, 0.9f));
-                        markerBeam = Ecs.MakeMarker(ShapeId.Cube, new float4(1f, 0.3f, 0.45f, 0.9f));
-                    }
+                        && !pressStartedOnHud && !IsOverHudControl(GameInput.MousePos))
+                        BeginCopyAim(SelectedSlot, -1);
                     break;
 
                 case CopyPhase.Aiming:
@@ -379,7 +382,9 @@ namespace DiceMania.Game
                     float snap = face != null ? face.RadiusAt(Run.CopyLevel) : 5f;
                     CopyTarget = FindCopyTarget(new float2(mouseWorld.x, mouseWorld.z), snap);
                     UpdateCopyMarkers();
-                    if (!GameInput.LmbHeld || GameInput.LmbUp)
+                    bool held = copyKey >= 0 ? GameInput.SlotHeld[copyKey] : GameInput.LmbHeld;
+                    bool up = copyKey >= 0 ? GameInput.SlotUp[copyKey] : GameInput.LmbUp;
+                    if (!held || up)
                     {
                         if (CopyTarget != Entity.Null) StartMorphDash();
                         else CancelCopyAim();
@@ -411,6 +416,27 @@ namespace DiceMania.Game
                 }
             }
         }
+
+        /// <summary>Morph aim starts: slow motion and the target markers (held with the mouse / touch, or a slot key).</summary>
+        void BeginCopyAim(int slot, int key)
+        {
+            if (Copy != CopyPhase.None) return;
+            Copy = CopyPhase.Aiming;
+            copySlot = slot;
+            copyKey = key;
+            copyTimeScale = GameDatabase.Cfg("CopyAimTimeScale", 0.3f);
+            markerRing = Ecs.MakeMarker(ShapeId.Ring, new float4(1f, 0.3f, 0.45f, 0.9f));
+            markerBeam = Ecs.MakeMarker(ShapeId.Cube, new float4(1f, 0.3f, 0.45f, 0.9f));
+        }
+
+        /// <summary>The Morph ability being used (for its cooldown and refunds).</summary>
+        ActiveAbility CopyAbility()
+        {
+            var a = copySlot >= 0 && copySlot < Abilities.Length ? Abilities[copySlot] : null;
+            return a != null && a.Face.Id == "copy" ? a : null;
+        }
+
+        void RefundCopy() { var a = CopyAbility(); if (a != null) a.CooldownLeft = 0f; }
 
         Entity FindCopyTarget(float2 mouse, float snap)
         {
@@ -471,7 +497,7 @@ namespace DiceMania.Game
         /// <summary>Target locked: the hero flashes white and dashes into the enemy (see PlayerSystem's dash).</summary>
         void StartMorphDash()
         {
-            StartAbilityCooldown();
+            StartAbilityCooldown(CopyAbility());
             float2 pp = Ecs.PlayerPos;
             var tp = Ecs.Em.GetComponentData<Pos>(CopyTarget).Value;
             float2 d = SpawnUtil.SafeNormalize(tp - pp, new float2(1, 0));
@@ -557,7 +583,7 @@ namespace DiceMania.Game
         void OnCopyMiss()
         {
             if (Copy == CopyPhase.None) return;
-            if (Ability != null && Ability.Face.Id == "copy") Ability.CooldownLeft = 0f; // refund
+            RefundCopy();
             ShowBanner("Morph missed - refunded", new Color(1f, 0.6f, 0.6f), 1.5f);
             Ecs.EndDash();
             if (copyShot != Entity.Null && Ecs.Em.Exists(copyShot)) Ecs.Em.DestroyEntity(copyShot);
@@ -569,12 +595,12 @@ namespace DiceMania.Game
             if (Copy == CopyPhase.Dashing)
             {
                 Ecs.EndDash();
-                if (Ability != null && Ability.Face.Id == "copy") Ability.CooldownLeft = 0f; // refund
+                RefundCopy();
             }
             if (Copy == CopyPhase.Flying && copyShot != Entity.Null && Ecs.Em.Exists(copyShot))
             {
                 Ecs.Em.DestroyEntity(copyShot);
-                if (Ability != null && Ability.Face.Id == "copy") Ability.CooldownLeft = 0f; // refund
+                RefundCopy();
             }
             EndCopy();
         }
@@ -582,6 +608,7 @@ namespace DiceMania.Game
         void EndCopy()
         {
             Copy = CopyPhase.None;
+            copySlot = copyKey = -1;
             CopyTarget = Entity.Null;
             copyShot = Entity.Null;
             copyTimeScale = 1f;

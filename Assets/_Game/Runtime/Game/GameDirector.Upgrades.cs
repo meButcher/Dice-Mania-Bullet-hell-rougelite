@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace DiceMania.Game
 {
-    public enum OfferType { NewWeapon, WeaponLevel, Evolution, NewPassive, PassiveLevel, Gold, Heal, CloneForm }
+    public enum OfferType { NewWeapon, WeaponLevel, Evolution, NewPassive, PassiveLevel, Gold, Heal, CloneForm, ExtraDie }
 
     public class Offer
     {
@@ -145,6 +145,15 @@ namespace DiceMania.Game
                     Tag = "CLONE FORM", Color = f.Color,
                 }, 3f));
 
+            // Double / Triple Dice: one more die = one more ability at once (from Config DoubleDiceLevel / TripleDiceLevel).
+            int dice = Run.Dice.Count;
+            int needLevel = Mathf.RoundToInt(GameDatabase.Cfg(dice >= 2 ? "TripleDiceLevel" : "DoubleDiceLevel", dice >= 2 ? 14 : 6));
+            if (dice < Mathf.Min(MaxDice, MaxAbilitySlots) && Run.Level >= needLevel)
+                pool.Add((new Offer
+                {
+                    Type = OfferType.ExtraDie, Title = ExtraDieTitle(dice), Body = ExtraDieBody(dice), Tag = "DICE", Color = new Color(1f, 1f, 1f),
+                }, GameDatabase.Cfg("ExtraDieCardWeight", 5)));
+
             int want = Mathf.RoundToInt(GameDatabase.Cfg("LevelUpChoices", 3)) + (LevelUpIsChest ? 1 : 0);
             while (LevelOffers.Count < want && pool.Count > 0)
             {
@@ -216,6 +225,7 @@ namespace DiceMania.Game
                 case OfferType.Gold: Run.Gold += 25; break;
                 case OfferType.Heal: { var h = Ecs.PlayerHealth; h.Value = Mathf.Min(h.Max, h.Value + h.Max * 0.3f); Ecs.SetPlayerHealth(h); break; }
                 case OfferType.CloneForm: SetCloneForm(o.Enemy); break;
+                case OfferType.ExtraDie: AddDie(); break;
             }
             RefreshBuild();
             Audio.Play(SfxPlayer.Id.Buy);
@@ -391,9 +401,9 @@ namespace DiceMania.Game
                     break;
                 }
                 case ShopType.ExtraDie:
-                    if (Run.Dice.Count >= MaxDice) return null;
-                    o.Title = "New Die";
-                    o.Body = "Add a copy of your first die (Lv 1). All dice roll together - combos!";
+                    if (Run.Dice.Count >= Mathf.Min(MaxDice, MaxAbilitySlots)) return null;
+                    o.Title = ExtraDieTitle(Run.Dice.Count);
+                    o.Body = ExtraDieBody(Run.Dice.Count) + ". The new die copies your first die's faces (Lv 1)";
                     o.Color = new Color(1f, 1f, 1f);
                     break;
             }
@@ -431,13 +441,7 @@ namespace DiceMania.Game
                     else if (o.Weapon != null) o.Weapon.Level = Mathf.Min(o.Weapon.Def.MaxLevel, o.Weapon.Level + 1);
                     else if (o.Enemy != null) SetCloneForm(o.Enemy);
                     break;
-                case ShopType.ExtraDie:
-                {
-                    var d = new Die();
-                    for (int i = 0; i < 6; i++) d.Slots[i] = new FaceSlot { Face = Run.Dice[0].Slots[i].Face, Level = 1, Weight = 1 };
-                    Run.Dice.Add(d);
-                    break;
-                }
+                case ShopType.ExtraDie: AddDie(); break;
             }
             Run.Gold -= o.Cost;
             o.Sold = true;

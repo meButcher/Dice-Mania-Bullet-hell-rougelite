@@ -13,6 +13,9 @@ namespace DiceMania.Game
         public static bool LmbDown, LmbHeld, LmbUp, RmbDown, Roll, Pause, Reload, Confirm;
         public static int NumberDown; // 1..9, 0 = none
 
+        /// <summary>Ability slot keys: Q / 1, E / 2, R / 3 (gamepad X / Y / B). Down / Up are this frame's edges.</summary>
+        public static readonly bool[] SlotDown = new bool[3], SlotHeld = new bool[3], SlotUp = new bool[3];
+
         /// <summary>True while a gamepad drives aiming (right trigger held): <see cref="PadAim"/> replaces the mouse.</summary>
         public static bool PadAiming;
         public static Vector2 PadAim;
@@ -36,6 +39,7 @@ namespace DiceMania.Game
             if (Bot != null)
             {
                 Roll = Pause = Reload = Confirm = LmbDown = LmbUp = RmbDown = false;
+                for (int i = 0; i < 3; i++) SlotDown[i] = SlotUp[i] = false;
                 Bot();
                 if (Move.sqrMagnitude > 1f) Move.Normalize();
                 return;
@@ -61,6 +65,9 @@ namespace DiceMania.Game
                 else if (k.digit5Key.wasPressedThisFrame) NumberDown = 5;
             }
             else { Roll = Pause = Reload = Confirm = false; }
+            ReadSlot(0, k != null ? k.qKey : null, k != null ? k.digit1Key : null);
+            ReadSlot(1, k != null ? k.eKey : null, k != null ? k.digit2Key : null);
+            ReadSlot(2, k != null ? k.rKey : null, k != null ? k.digit3Key : null);
             if (m != null)
             {
                 MousePos = m.position.ReadValue();
@@ -85,6 +92,9 @@ namespace DiceMania.Game
                 else if (g.dpad.up.wasPressedThisFrame) NumberDown = 2;
                 else if (g.dpad.right.wasPressedThisFrame) NumberDown = 3;
                 else if (g.dpad.down.wasPressedThisFrame) NumberDown = 4;
+                PadSlot(0, g.buttonWest);
+                PadSlot(1, g.buttonNorth);
+                PadSlot(2, g.buttonEast);
                 PadAim = g.rightStick.ReadValue();
                 if (g.rightTrigger.isPressed || g.rightTrigger.wasReleasedThisFrame)
                 {
@@ -107,7 +117,7 @@ namespace DiceMania.Game
                     Vector2 pos = t.position.ReadValue();
                     if (t.press.wasPressedThisFrame)
                     {
-                        if (joyId < 0 && pos.x < Screen.width * 0.4f && !GameDirector.IsOverRollButton(pos)) { joyId = id; JoyOrigin = pos; }
+                        if (joyId < 0 && pos.x < Screen.width * 0.4f && !GameDirector.IsOverHudControl(pos)) { joyId = id; JoyOrigin = pos; }
                         else if (aimId < 0 && id != joyId) { aimId = id; LmbDown = true; }
                     }
                     if (id == joyId)
@@ -142,6 +152,14 @@ namespace DiceMania.Game
             Reload = Input.GetKeyDown(KeyCode.F5);
             Confirm = Input.GetKeyDown(KeyCode.Return);
             for (int i = 1; i <= 5; i++) if (Input.GetKeyDown(KeyCode.Alpha0 + i)) NumberDown = i;
+            KeyCode[] slotKeys = { KeyCode.Q, KeyCode.E, KeyCode.R };
+            for (int i = 0; i < 3; i++)
+            {
+                KeyCode num = KeyCode.Alpha1 + i;
+                SlotDown[i] = Input.GetKeyDown(slotKeys[i]) || Input.GetKeyDown(num);
+                SlotHeld[i] = Input.GetKey(slotKeys[i]) || Input.GetKey(num);
+                SlotUp[i] = Input.GetKeyUp(slotKeys[i]) || Input.GetKeyUp(num);
+            }
             MousePos = Input.mousePosition;
             LmbDown = Input.GetMouseButtonDown(0);
             LmbHeld = Input.GetMouseButton(0);
@@ -150,5 +168,21 @@ namespace DiceMania.Game
 #endif
             if (Move.sqrMagnitude > 1f) Move.Normalize();
         }
+
+#if ENABLE_INPUT_SYSTEM
+        static void ReadSlot(int i, UnityEngine.InputSystem.Controls.KeyControl a, UnityEngine.InputSystem.Controls.KeyControl b)
+        {
+            SlotDown[i] = (a != null && a.wasPressedThisFrame) || (b != null && b.wasPressedThisFrame);
+            SlotHeld[i] = (a != null && a.isPressed) || (b != null && b.isPressed);
+            SlotUp[i] = (a != null && a.wasReleasedThisFrame) || (b != null && b.wasReleasedThisFrame);
+        }
+
+        static void PadSlot(int i, UnityEngine.InputSystem.Controls.ButtonControl b)
+        {
+            SlotDown[i] |= b.wasPressedThisFrame;
+            SlotHeld[i] |= b.isPressed;
+            SlotUp[i] |= b.wasReleasedThisFrame;
+        }
+#endif
     }
 }

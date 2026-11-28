@@ -55,6 +55,11 @@ namespace DiceMania.Game
         public Text TutorialHint, MorphHint;
         public Image JoystickBase, JoystickKnob;
 
+        [Header("Ability bar (Panel_HUD/BottomCenter): one button per die, used by tap or Q/E/R, 1/2/3")]
+        public RectTransform AbilityBar;
+        public AbilitySlotUi[] AbilitySlots;
+        public Text AbilityBarHint;
+
         [Header("Main menu (Panel_Menu)")]
         public GameObject Menu;
         public Text MenuChips, MenuBest, DataWarning;
@@ -144,5 +149,18 @@ namespace DiceMania.Game
         public GameObject Root;
         public Text Label;
         public DieSlotUi[] Slots;
+    }
+
+    /// <summary>One ability button in the bottom-centre bar.</summary>
+    [Serializable]
+    public class AbilitySlotUi
+    {
+        public RectTransform Root;
+        [Tooltip("The button's hit area (taps / clicks inside it use this slot)")]
+        public Image Background;
+        public Image FaceDisc;
+        public Image CooldownFill;
+        public Image Selected;
+        public Text Name, Key, CooldownText, Info;
     }
 }

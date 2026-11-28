@@ -6,5 +6,5 @@ WeaponUpgrade,4,15,2,1,+1 level to a random owned weapon
 Relic,6,0,3,2,A permanent run bonus (cost from Relics sheet + CostPerWave x wave)
 Heal,4,10,2,1,Restore 35% of max HP
 RollCharge,2,30,5,2,+1 roll charge per wave
-ExtraDie,1,60,10,3,Add another die (rolled together - combos!)
+ExtraDie,4,45,8,2,Double / Triple Dice: add a die (max 3) - each die keeps its own ability (Q / E / R or 1 / 2 / 3)
 Clones,5,22,3,1,Shadow Clones: buy them / +1 clone (max 5) / at max change their form to an enemy you killed 100 of

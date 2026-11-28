@@ -45,7 +45,7 @@ namespace DiceMania.EditorTools
             { "Weapons", "Auto weapons and their evolutions, plus how each volley feels (Recoil, Kick, Shake, Shell). Shadow Clones (Kind Clones) is the clone passive" },
             { "Passives", "Level-up passive items: which stat and how much per level" },
             { "Relics", "Dice Forge relics (permanent bonuses for the run)" },
-            { "Shop", "Dice Forge offers: weight, base cost, cost growth per wave, first wave" },
+            { "Shop", "Dice Forge offers: weight, base cost, cost growth per wave, first wave (ExtraDie = Double / Triple Dice)" },
             { "Enemies", "Enemy stats, movement, bullet pattern, drops, splitting, boss phases, what you become when you Morph into them, and when they join as you level up (MinLevel / LevelWeight)" },
             { "Patterns", "Bullet patterns (Aimed / Spread / Ring / Spiral / Random / Summon)" },
             { "Waves", "Each wave: length, spawn rates, enemy mix (id:weight|id:weight), elites, HP / damage scaling, boss, events" },
@@ -255,6 +255,8 @@ namespace DiceMania.EditorTools
                 ("Default die (the face you roll is your ability: click / tap to use it, then it recharges)", XlsxIO.Style.Heading),
                 ("1 Bullet  -  2 Duplicate (drops a decoy that pulls enemies in)  -  3 Melee  -  4 Heal  -  5 Devour  -  6 Refresh (refills your rolls). The Mimic hero rolls Morph on 6 instead of Refresh.", XlsxIO.Style.Body),
                 ("Faces tab: Cooldown = seconds between uses (CooldownPerLevel changes it per level), Uses = how many times before it is spent (0 = unlimited), Auto = 1 keeps using it while the button is held.", XlsxIO.Style.Body),
+                ("Double / Triple Dice (Config DoubleDiceLevel / TripleDiceLevel, Shop ExtraDie): each die keeps its own ability, used with Q / E / R or 1 / 2 / 3 or its button in the bottom-centre bar.", XlsxIO.Style.Body),
+                ("Difficulty: Waves sets the base of each wave; from Config LevelScaleStart the Level*Growth keys scale enemies with your level, and Enemies MinLevel adds stronger types.", XlsxIO.Style.Body),
                 ("", XlsxIO.Style.Body),
                 ("Tabs", XlsxIO.Style.Heading),
             };

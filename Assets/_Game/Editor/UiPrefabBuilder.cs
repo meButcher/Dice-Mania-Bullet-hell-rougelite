@@ -27,13 +27,18 @@ namespace DiceMania.EditorTools
         static readonly Color Muted = new Color(0.25f, 0.27f, 0.4f);
         static readonly Color Gold = new Color(1f, 0.82f, 0.25f);
 
+        const string TutorialText = "WASD move  -  SPACE (or click the die) rolls  -  Q / E / R (1 / 2 / 3), a click or a tap on a button uses an ability  -  ESC pause";
+
         static Font font;
         static Sprite white, glass, ring, disc, ringThin, rim, vignette, burst;
 
         [MenuItem("Dice Mania/Setup/Create UI Prefab", priority = 60)]
         public static void CreateMenu() => Create(false);
 
-        [MenuItem("Dice Mania/Setup/Rebuild UI Prefab (overwrites your edits)", priority = 61)]
+        [MenuItem("Dice Mania/Setup/Add Missing UI to Prefab (keeps your edits)", priority = 61)]
+        public static void AddMissingMenu() => AddMissing();
+
+        [MenuItem("Dice Mania/Setup/Rebuild UI Prefab (overwrites your edits)", priority = 62)]
         public static void RebuildMenu()
         {
             if (EditorUtility.DisplayDialog("Rebuild UI prefab", "Overwrite " + PrefabPath + " (and lose any edits made to it)?", "Rebuild", "Cancel"))
@@ -50,7 +55,7 @@ namespace DiceMania.EditorTools
 
         public static void Create(bool force)
         {
-            if (!force && File.Exists(PrefabPath)) { Debug.Log("[DiceMania UI] " + PrefabPath + " already exists (use Rebuild to overwrite)."); return; }
+            if (!force && File.Exists(PrefabPath)) { AddMissing(); return; }
             MakeSprites();
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var root = BuildCanvas();
@@ -59,6 +64,56 @@ namespace DiceMania.EditorTools
             Object.DestroyImmediate(root);
             AssetDatabase.SaveAssets();
             Debug.Log("[DiceMania UI] Created " + PrefabPath);
+        }
+
+        /// <summary>
+        /// Adds UI that newer versions of the game need (e.g. the ability bar) to the existing prefab, without touching
+        /// anything already in it - your layout and style edits stay.
+        /// </summary>
+        public static void AddMissing()
+        {
+            if (!File.Exists(PrefabPath)) { Create(false); return; }
+            LoadSprites();
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var root = PrefabUtility.LoadPrefabContents(PrefabPath);
+            try
+            {
+                var ui = root.GetComponent<UiRefs>();
+                var added = new System.Collections.Generic.List<string>();
+                if (ui != null && ui.Hud != null && (ui.AbilityBar == null || ui.AbilitySlots == null || ui.AbilitySlots.Length == 0))
+                {
+                    BuildAbilityBar(ui.Hud.transform, ui);
+                    // The tutorial line moves above the bar (only if it is still where the builder put it).
+                    if (ui.TutorialHint != null && Mathf.Abs(ui.TutorialHint.rectTransform.anchoredPosition.y - 126f) < 0.5f)
+                        ui.TutorialHint.rectTransform.anchoredPosition = new Vector2(ui.TutorialHint.rectTransform.anchoredPosition.x, 170f);
+                    added.Add("Panel_HUD/BottomCenter (ability bar)");
+                }
+                // The tutorial line names the new controls (only if it still has the builder's old text).
+                const string oldTutorial = "WASD move  -  SPACE (or click the die) rolls  -  click / tap uses the rolled ability  -  ESC pause";
+                if (ui != null && ui.TutorialHint != null && ui.TutorialHint.text == oldTutorial)
+                {
+                    ui.TutorialHint.text = TutorialText;
+                    added.Add("tutorial line text (ability keys)");
+                }
+                if (added.Count > 0)
+                {
+                    EditorUtility.SetDirty(ui);
+                    PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+                    AssetDatabase.SaveAssets();
+                    Debug.Log("[DiceMania UI] Added to " + PrefabPath + ": " + string.Join(", ", added));
+                }
+                else Debug.Log("[DiceMania UI] " + PrefabPath + " is up to date (use Rebuild to overwrite it).");
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+
+        /// <summary>The sprites made by an earlier Create (made again only if they are missing).</summary>
+        static void LoadSprites()
+        {
+            Sprite L(string n) => AssetDatabase.LoadAssetAtPath<Sprite>(SpriteDir + "/" + n + ".png");
+            white = L("UI_White"); glass = L("UI_Glass"); ring = L("UI_Ring"); disc = L("UI_Disc");
+            ringThin = L("UI_RingThin"); rim = L("UI_Rim"); vignette = L("UI_Vignette"); burst = L("UI_BurstLines");
+            if (white == null || glass == null || ring == null || disc == null || ringThin == null || rim == null) MakeSprites();
         }
 
         // ================================================================== sprites
@@ -411,13 +466,44 @@ namespace DiceMania.EditorTools
             ui.StatusGoldRush = Txt(BR(br, "StatusGoldRush", 20, 338, 400, 22), "", 15, TextAnchor.MiddleRight, new Color(1f, 0.8f, 0f));
 
             // ---- Centre: tutorial line, Morph target label, touch joystick ----
-            ui.TutorialHint = Txt(Node(h, "TutorialHint", BCa, BCa, new Vector2(0, 126), new Vector2(1200, 24)),
-                "WASD move  -  SPACE (or click the die) rolls  -  click / tap uses the rolled ability  -  ESC pause", 16, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.85f));
+            BuildAbilityBar(h, ui);
+            ui.TutorialHint = Txt(Node(h, "TutorialHint", BCa, BCa, new Vector2(0, 170), new Vector2(1200, 24)),
+                TutorialText, 16, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.85f));
             var mh = Node(h, "MorphHint", BLa, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(320, 22));
             ui.MorphHint = Txt(mh, "", 13, TextAnchor.MiddleLeft, new Color(1f, 0.5f, 0.75f));
             ui.MorphHint.horizontalOverflow = HorizontalWrapMode.Overflow;
             ui.JoystickBase = Img(Node(h, "JoystickBase", BLa, Ca, Vector2.zero, new Vector2(160, 160)), Color.white, glass);
             ui.JoystickKnob = Img(Node(h, "JoystickKnob", BLa, Ca, Vector2.zero, new Vector2(66, 66)), new Color(1f, 1f, 1f, 0.35f), disc);
+        }
+
+        /// <summary>
+        /// Bottom centre: one round button per die (up to 3) with the rolled ability, its cooldown ring, key badge
+        /// (Q / E / R) and level / uses. The game centres the visible buttons using the spacing between Ability_1 and Ability_2.
+        /// </summary>
+        static void BuildAbilityBar(Transform hud, UiRefs ui)
+        {
+            var bar = Node(hud, "BottomCenter", BCa, BCa, Vector2.zero, new Vector2(420, 150));
+            ui.AbilityBar = bar;
+            ui.AbilitySlots = new AbilitySlotUi[3];
+            string[] keys = { "Q", "E", "R" };
+            for (int i = 0; i < 3; i++)
+            {
+                var r = Node(bar, "Ability_" + (i + 1), BCa, Ca, new Vector2((i - 1) * 112f, 62f), new Vector2(96, 96));
+                var slot = new AbilitySlotUi { Root = r };
+                slot.Background = Img(r, Color.white, glass, true);
+                slot.Selected = Img(C(r, "Selected", 0, 0, 120, 120), new Color(1f, 1f, 1f, 0.95f), ringThin);
+                slot.FaceDisc = Img(C(r, "FaceDisc", 0, 0, 72, 72), Color.white, disc);
+                Img(C(r, "CooldownBack", 0, 0, 96, 96), new Color(0f, 0f, 0f, 0.45f), ringThin);
+                slot.CooldownFill = Filled(C(r, "CooldownRing", 0, 0, 96, 96), Color.white, Image.FillMethod.Radial360, ringThin);
+                slot.Name = Txt(C(r, "Name", 0, 7, 92, 22), "", 13, TextAnchor.MiddleCenter, DarkText, FontStyle.Bold, false);
+                slot.Info = Txt(C(r, "Info", 0, -11, 92, 18), "", 11, TextAnchor.MiddleCenter, new Color(0.06f, 0.07f, 0.13f, 0.8f), FontStyle.Normal, false);
+                slot.CooldownText = Txt(C(r, "CooldownText", 0, -12, 92, 24), "", 18, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+                var badge = Node(r, "KeyBadge", TLa, Ca, new Vector2(10, -10), new Vector2(30, 30));
+                Img(badge, new Color(0.06f, 0.07f, 0.14f, 0.92f), disc);
+                slot.Key = Txt(Stretch(badge, "Key"), keys[i], 15, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold, false);
+                ui.AbilitySlots[i] = slot;
+            }
+            ui.AbilityBarHint = Txt(Node(bar, "Hint", BCa, BCa, new Vector2(0, 142), new Vector2(640, 22)), "", 14, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.8f));
         }
 
         static ButtonUi Back(Transform page, UiRefs ui, System.Collections.Generic.List<ButtonUi> backs)

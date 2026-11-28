@@ -67,13 +67,13 @@ DamageNumbers,1,Show damage numbers (0 = off)
 SpawnViewMargin,3,Spawn this many units beyond the screen edge, so enemies walk in from off screen
 FirstWaveGrace,5,Seconds of calm at the start of wave 1 before anything spawns
 EnemyFireMaxDistance,17,Enemies (not bosses) only shoot from this close - about the screen edge - so bullets never come from nowhere
-LevelHpGrowth,0.055,Enemy HP x (1 + this)^(player level - 1): enemies toughen as you level up
-LevelDamageGrowth,0.02,Enemy damage x (1 + this)^(player level - 1)
-LevelSpawnGrowth,0.03,Spawn rate x (1 + this x (player level - 1))
-LevelMaxAliveGrowth,0.025,Max enemies alive x (1 + this x (player level - 1))
-LevelEliteGrowth,0.004,Elite chance + this x (player level - 1)
-LevelSpeedGrowth,0.006,Enemy speed x (1 + this x (player level - 1)), capped at x1.3
-LevelEnemyWeightGrowth,0.12,Level-unlocked enemies (Enemies MinLevel/LevelWeight) get this much more weight per level above MinLevel
+LevelHpGrowth,0.03,Enemy HP x (1 + this)^(levels past LevelScaleStart): enemies toughen as you level up
+LevelDamageGrowth,0.01,Enemy damage x (1 + this)^(levels past LevelScaleStart)
+LevelSpawnGrowth,0.015,Spawn rate x (1 + this x levels past LevelScaleStart)
+LevelMaxAliveGrowth,0.012,Max enemies alive x (1 + this x levels past LevelScaleStart)
+LevelEliteGrowth,0.002,Elite chance + this x levels past LevelScaleStart
+LevelSpeedGrowth,0.003,"Enemy speed x (1 + this x levels past LevelScaleStart), capped at x1.25", capped at x1.3
+LevelEnemyWeightGrowth,0.08,Level-unlocked enemies (Enemies MinLevel/LevelWeight) get this much more weight per level above MinLevel
 CloneFormKills,100,Lifetime kills of an enemy type needed before Shadow Clones can take its form
 DecoyLife,10,Seconds a Duplicate decoy stands before it pops
 DecoyHp,60,Decoy HP (enemies hitting it wear it down); x6 for a boss-form decoy
@@ -82,3 +82,7 @@ DecoyInterval,0.6,Seconds between decoy slashes
 DecoyMaxCount,4,Most decoys standing at once (Duplicate face level 1-4 = 1-4 decoys)
 MorphDashSpeed,70,Morph: dash speed into the locked enemy (units/s)
 MorphDashTimeScale,0.7,Morph: game speed during the dash (the aim itself is slow motion)
+LevelScaleStart,5,Enemies only start scaling with your level after this level (the first levels are a free ride)
+DoubleDiceLevel,6,Player level from which level-up cards can offer Double Dice (a 2nd die = a 2nd ability)
+TripleDiceLevel,14,"Player level from which level-up cards can offer Triple Dice (3rd die, the max)"
+ExtraDieCardWeight,5,How often the Double / Triple Dice card shows up among level-up cards (weapons are 4-10)

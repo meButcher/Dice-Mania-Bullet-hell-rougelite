@@ -27,20 +27,24 @@ namespace DiceMania.Game
         float hpGhost = 1f, lastHpFrac = 1f, lastHpDrop;
         RectTransform topLeft, dieRt;
         Vector2 topLeftPos, diePos;
+        Vector2[] slotPos;
+        bool hasBar;
         readonly Dictionary<Graphic, Color> baseColors = new Dictionary<Graphic, Color>();
 
         const string HowTo =
             "<b>Move</b>  WASD / arrows (touch: left thumb).  Your weapons fire automatically at nearby enemies.\n" +
             "<b>Roll</b>  SPACE (or click / tap the die) rolls. Each wave gives you a stack of rolls (they slowly recharge).\n" +
-            "<b>Use</b>  The rolled face is your ability until you roll again - CLICK / TAP to use it, then wait for its cooldown\n" +
-            "  (the ring around the die). 1 Bullet (missiles, hold to keep firing), 2 Duplicate (drop a decoy that pulls enemies\n" +
+            "<b>Use</b>  The rolled face is your ability until you roll again - press Q (or 1), CLICK / TAP or tap its button\n" +
+            "  (bottom centre), then wait for its cooldown ring. 1 Bullet (missiles, hold to keep firing), 2 Duplicate (drop a decoy that pulls enemies\n" +
             "  and slashes them), 3 Melee (slash, hold to keep swinging), 4 Heal (ring), 5 Devour (dome that eats enemies AND\n" +
             "  bullets, costs HP), 6 Refresh (refill rolls) - or Morph: HOLD on an enemy (slow motion), RELEASE to dash into it,\n" +
             "  eat it and BECOME it for a while. Enemies of that type stop shooting at you.\n" +
             "<b>Shadow Clones</b>  A passive (level-up cards or the Forge): clones that follow you and shoot, up to 5. At max level they\n" +
             "  can take the form of any enemy you have killed 100 of.\n" +
+            "<b>Double / Triple Dice</b>  Level-up cards (from level 6) and the Forge add a 2nd and 3rd die: each die keeps its own\n" +
+            "  ability - Q / E / R or 1 / 2 / 3, or tap its button. A click on the battlefield uses the ringed one.\n" +
             "<b>Combos</b>  Same face on two dice = DOUBLES (x1.75), three = JACKPOT. Two pip-1s = SNAKE EYES. 2-3-4 in a row = STRAIGHT.\n" +
-            "<b>Level up</b>  Collect gems, pick 1 of 3 cards. The enemies grow with your level - stronger types join as you go.\n" +
+            "<b>Level up</b>  Collect gems, pick 1 of 3 cards. From level 5 the enemies grow with your level and stronger types join.\n" +
             "<b>Dice Forge</b>  Between waves: upgrade faces, buy and place new faces, load slots, buy relics, clones or a new die.\n" +
             "<b>Bosses</b>  Waves 5, 10 and 15. Beat The House on wave 15 to win, then keep going in Endless.\n\n" +
             "<i>Designers: every number lives in DiceMania_Data.xlsx (Dice Mania > Data > Open Spreadsheet).</i>";
@@ -69,7 +73,36 @@ namespace DiceMania.Game
             topLeftPos = topLeft.anchoredPosition;
             dieRt = ui.DieImage.rectTransform;
             diePos = dieRt.anchoredPosition;
+            hasBar = ui.AbilityBar != null && ui.AbilitySlots != null && ui.AbilitySlots.Length > 0;
+            if (hasBar)
+            {
+                slotPos = new Vector2[ui.AbilitySlots.Length];
+                for (int i = 0; i < slotPos.Length; i++) slotPos[i] = ui.AbilitySlots[i].Root.anchoredPosition;
+                GameDirector.AbilityButtonHitTest = HitAbilityButton;
+            }
+            else Debug.LogWarning("[DiceMania] The UI prefab has no ability bar - run Dice Mania > Setup > Add Missing UI to Prefab.");
             Wire();
+        }
+
+        void OnDestroy()
+        {
+            if (GameDirector.AbilityButtonHitTest == (System.Func<Vector2, int>)HitAbilityButton) GameDirector.AbilityButtonHitTest = null;
+        }
+
+        /// <summary>Which ability button (round, in the bottom-centre bar) is under a screen point, or -1.</summary>
+        int HitAbilityButton(Vector2 screen)
+        {
+            if (!hasBar || ui.Hud == null || !ui.Hud.activeInHierarchy) return -1;
+            for (int i = 0; i < ui.AbilitySlots.Length; i++)
+            {
+                var sl = ui.AbilitySlots[i];
+                if (sl.Root == null || !sl.Root.gameObject.activeInHierarchy || sl.Background == null) continue;
+                var rt = sl.Background.rectTransform;
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, screen, null, out var local)) continue;
+                var r = rt.rect;
+                if ((local - r.center).magnitude <= Mathf.Min(r.width, r.height) * 0.5f) return i;
+            }
+            return -1;
         }
 
         void Wire()
@@ -312,6 +345,7 @@ namespace DiceMania.Game
             ui.RechargeRing.fillAmount = recharge > 0 && run.RollsLeft < run.RollsPerWave ? 0.25f * Mathf.Clamp01(run.RollRechargeTimer / recharge) : 0f;
 
             UpdateDieCorner(run);
+            if (hasBar) UpdateAbilityBar(run);
             UpdateStatus();
 
             Show(ui.TutorialHint, D.State == GameState.Playing && run.Wave == 1 && D.WaveElapsed < 14f && !MetaProgress.Data.SeenTutorial);
@@ -358,7 +392,22 @@ namespace DiceMania.Game
                 if (on) { ui.ExtraDice[i].texture = dv.Texture; ui.ExtraDice[i].uvRect = dv.DieUv(i + 1); }
             }
 
-            // The cooldown ring fills back up clockwise in the face colour and pulses when ready.
+            bool combo = D.LastRoll != null && D.RollShowTime > 0f && !string.IsNullOrEmpty(D.LastRoll.ComboText);
+            Show(ui.ComboText, combo);
+            if (combo) Set(ui.ComboText, D.LastRoll.ComboText);
+            if (hasBar)
+            {
+                // The abilities live in the bottom-centre bar; the die corner is the roll button.
+                Show(ui.CooldownFill, false);
+                Show(ui.CooldownText, false);
+                Show(ui.AbilityName, false);
+                Show(ui.AbilityHint, false);
+                Show(ui.RollPrompt, false);
+                if (dice) ui.DieImage.color = run.RollsLeft > 0 || rolling ? Color.white : new Color(0.5f, 0.5f, 0.56f, 1f);
+                return;
+            }
+
+            // (Prefabs without the ability bar) the cooldown ring fills back up clockwise in the face colour.
             Show(ui.CooldownFill, a != null);
             Show(ui.CooldownText, a != null && !a.Ready);
             Show(ui.AbilityName, a != null);
@@ -378,9 +427,65 @@ namespace DiceMania.Game
                     : !a.Ready ? "recharging..." : a.Face.Auto ? "click / tap  (hold to keep using)" : "click / tap to use");
             }
             else Set(ui.RollPrompt, rolling ? "rolling..." : run.RollsLeft > 0 ? "ROLL!  [SPACE] or click the die" : "no rolls left");
-            bool combo = D.LastRoll != null && D.RollShowTime > 0f && !string.IsNullOrEmpty(D.LastRoll.ComboText);
-            Show(ui.ComboText, combo);
-            if (combo) Set(ui.ComboText, D.LastRoll.ComboText);
+        }
+
+        /// <summary>
+        /// Bottom centre: one button per die with the ability it rolled. Tap / click a button (or press Q / E / R, 1 / 2 / 3)
+        /// to use it; a click on the battlefield uses the ringed (selected) one.
+        /// </summary>
+        void UpdateAbilityBar(RunState run)
+        {
+            int n = Mathf.Clamp(run.Dice.Count, 1, Mathf.Min(ui.AbilitySlots.Length, GameDirector.MaxAbilitySlots));
+            float spacing = slotPos.Length > 1 ? slotPos[1].x - slotPos[0].x : 112f;
+            float mid = slotPos.Length >= 3 ? (slotPos[0].x + slotPos[2].x) * 0.5f : slotPos[0].x;
+            bool rolling = D.RollAnimTime > 0f;
+            bool any = false;
+            for (int i = 0; i < ui.AbilitySlots.Length; i++)
+            {
+                var sl = ui.AbilitySlots[i];
+                bool on = i < n;
+                Show(sl.Root, on);
+                if (!on) continue;
+                var a = i < GameDirector.MaxAbilitySlots ? D.Abilities[i] : null;
+                any |= a != null;
+                float shake = a != null && a.DenyPulse > 0f ? Mathf.Sin(Time.unscaledTime * 70f) * 5f * a.DenyPulse : 0f;
+                sl.Root.anchoredPosition = new Vector2(mid + (i - (n - 1) * 0.5f) * spacing + shake, slotPos[i].y);
+                bool selected = a != null && n > 1 && i == D.SelectedSlot;
+                float pop = a == null ? 1f : (selected ? 1.08f : 1f) + 0.12f * a.ReadyPulse - 0.08f * a.UsedPulse;
+                sl.Root.localScale = new Vector3(pop, pop, 1f);
+                Set(sl.Key, i < GameDirector.SlotKeys.Length ? GameDirector.SlotKeys[i] : (i + 1).ToString());
+                Show(sl.Selected, selected);
+                if (a == null)
+                {
+                    sl.FaceDisc.color = new Color(1f, 1f, 1f, 0.12f);
+                    sl.CooldownFill.fillAmount = 0f;
+                    Set(sl.Name, rolling ? "..." : "-", new Color(1f, 1f, 1f, 0.6f));
+                    Show(sl.CooldownText, false);
+                    Show(sl.Info, false);
+                    continue;
+                }
+                var fc = a.Face.Color;
+                sl.FaceDisc.color = A(fc, a.Ready ? 0.95f : 0.35f);
+                sl.CooldownFill.fillAmount = 1f - a.CooldownFrac;
+                sl.CooldownFill.color = A(fc, a.Ready ? 0.95f : 0.75f);
+                if (sl.Selected != null) sl.Selected.color = A(Base(sl.Selected), 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f));
+                Set(sl.Name, a.Face.Name.ToUpper(), a.Ready ? Base(sl.Name) : new Color(1f, 1f, 1f, 0.85f));
+                Show(sl.CooldownText, !a.Ready);
+                Show(sl.Info, a.Ready);
+                if (!a.Ready) Set(sl.CooldownText, a.CooldownLeft < 10f ? a.CooldownLeft.ToString("0.0") : Mathf.CeilToInt(a.CooldownLeft).ToString());
+                else Set(sl.Info, (a.Level > 1 ? "Lv" + a.Level : "") + (a.UsesLeft > 0 ? (a.Level > 1 ? "  " : "") + "x" + a.UsesLeft : ""));
+            }
+
+            string hint;
+            var sel = D.Ability;
+            if (!any) hint = rolling ? "rolling..." : run.RollsLeft > 0 ? "ROLL!  [SPACE] or click the die" : "no rolls left";
+            else if (D.Copy != CopyPhase.None) hint = "";
+            else if (n == 1)
+                hint = sel != null && sel.Face.Id == "copy" ? "Q / 1 or hold on an enemy - release to morph"
+                    : sel != null && sel.Face.Auto ? "Q / 1 or click / tap  (hold to keep using)" : "Q / 1 or click / tap to use";
+            else
+                hint = string.Join(" / ", GameDirector.SlotKeys, 0, n) + "  or  1-" + n + "  -  tap a button  -  a click uses the ringed one";
+            Set(ui.AbilityBarHint, hint);
         }
 
         /// <summary>Status lines above the die (Morph form, buffs), stacked upwards.</summary>
@@ -431,6 +536,7 @@ namespace DiceMania.Game
             if (x + tw > W - 220f && y < 210f) y = 214f;       // clear of the die corner
             if (x + tw > W - 445f && y > 192f && y < 256f) y = 260f; // and the ability name above it
             if (x < 310f && y < 140f) y = 144f;                // and the rolls corner
+            if (x + tw > W * 0.5f - 200f && x < W * 0.5f + 200f && y < 150f) y = 154f; // and the ability bar
             ui.MorphHint.rectTransform.position = new Vector3(x * s, y * s, 0f);
         }
 

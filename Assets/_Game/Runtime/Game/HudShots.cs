@@ -19,6 +19,7 @@ namespace DiceMania.Game
         int index;
         Vector2 mouse;
         bool lmbDown, lmbHeld, roll;
+        int slotKey = -1;
 
         public static void StartIfRequested(GameDirector d)
         {
@@ -52,6 +53,8 @@ namespace DiceMania.Game
             GameInput.LmbHeld = lmbHeld || GameInput.LmbDown;
             GameInput.Roll = roll;
             roll = false;
+            for (int i = 0; i < 3; i++) GameInput.SlotDown[i] = GameInput.SlotHeld[i] = i == slotKey;
+            slotKey = -1;
         }
 
         IEnumerator Shot(string name)
@@ -172,6 +175,23 @@ namespace DiceMania.Game
                 yield return Shot("two_dice_tumbling");
                 yield return Wait(1f);
                 yield return Shot("two_dice_landed");
+
+                // Triple Dice: three abilities in the bottom-centre bar; E uses the second, a tap on a button the third.
+                d.DebugAddDie();
+                yield return Wait(0.3f);
+                roll = true;
+                yield return Wait(1.2f);
+                yield return Shot("three_dice_bar");
+                d.DebugSetAbility("melee", 2, 1);
+                d.DebugSetAbility("bolt", 2, 2);
+                AimAtNearestEnemy(d);
+                yield return Wait(0.2f);
+                slotKey = 1;
+                yield return Wait(0.08f);
+                yield return Shot("key_e_used");
+                d.PressAbilitySlot(2, true, Vector3.zero);
+                yield return Wait(0.1f);
+                yield return Shot("button_tap_used");
             }
 
             // The end screen: one HP left, and the next hit ends the run (the death check runs when damage lands).
