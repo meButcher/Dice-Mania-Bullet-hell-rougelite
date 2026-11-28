@@ -18,7 +18,7 @@ namespace DiceMania.Game
     /// </summary>
     public class GameUI : MonoBehaviour
     {
-        enum MenuPage { Home, Characters, Upgrades, Unlocks, HowTo }
+        enum MenuPage { Home, Characters, Upgrades, Unlocks, HowTo, Dev }
 
         GameDirector D => GameDirector.Instance;
         UiRefs ui;
@@ -121,6 +121,14 @@ namespace DiceMania.Game
                     page = MenuPage.Home;
                 });
             On(ui.ResetSave, () => { if (ShiftHeld()) MetaProgress.ResetAll(); });
+            On(ui.DevModeButton, () => page = MenuPage.Dev);
+            if (ui.DevRows != null)
+                for (int i = 0; i < ui.DevRows.Length; i++) { int k = i; On(ui.DevRows[i].Action, () => DevMode.Cycle(k, ShiftHeld() ? -1 : 1)); }
+            if (ui.DevFaces != null)
+                for (int i = 0; i < ui.DevFaces.Length; i++) { int k = i; On(ui.DevFaces[i], () => DevMode.CycleFace(k / 6, k % 6, ShiftHeld() ? -1 : 1)); }
+            On(ui.DevStart, () => D.StartDevRun());
+            On(ui.DevReset, DevMode.Reset);
+            On(ui.DevClearFaces, DevMode.ClearFaces);
             for (int i = 0; i < ui.CharacterCards.Length; i++) { int k = i; On(ui.CharacterCards[i].Action, () => ClickCharacter(k)); }
             for (int i = 0; i < ui.MetaRows.Length; i++)
             {
@@ -156,7 +164,7 @@ namespace DiceMania.Game
             On(ui.PauseRumble, ToggleRumble);
             On(ui.QuitToMenu, () => D.QuitToMenu());
             On(ui.EndContinue, () => D.ContinueEndless());
-            On(ui.EndRestart, () => D.StartRun(D.Run != null ? D.Run.Character : D.SelectedCharacter()));
+            On(ui.EndRestart, () => { if (D.DevRun) D.StartDevRun(); else D.StartRun(D.Run != null ? D.Run.Character : D.SelectedCharacter()); });
             On(ui.EndExit, () => D.QuitToMenu());
         }
 
@@ -566,6 +574,7 @@ namespace DiceMania.Game
             Show(ui.PageUpgrades, page == MenuPage.Upgrades);
             Show(ui.PageUnlocks, page == MenuPage.Unlocks);
             Show(ui.PageHowTo, page == MenuPage.HowTo);
+            Show(ui.PageDev, page == MenuPage.Dev);
             switch (page)
             {
                 case MenuPage.Home:
@@ -581,7 +590,47 @@ namespace DiceMania.Game
                 case MenuPage.Upgrades: UpdateUpgrades(); break;
                 case MenuPage.Unlocks: UpdateUnlocks(); break;
                 case MenuPage.HowTo: Set(ui.HowToText, HowTo); break;
+                case MenuPage.Dev: UpdateDev(); break;
             }
+        }
+
+        /// <summary>Dev Mode page: each row's value, and the drafted faces of every die.</summary>
+        void UpdateDev()
+        {
+            var v = DevMode.S;
+            if (ui.DevRows != null)
+                for (int i = 0; i < ui.DevRows.Length; i++)
+                {
+                    var r = ui.DevRows[i];
+                    bool on = i < DevMode.RowCount;
+                    Show(r.Root, on);
+                    if (!on) continue;
+                    Set(r.Title, DevMode.RowNames[i]);
+                    if (r.Action != null) Set(r.Action.Label, DevMode.RowValue(i));
+                }
+            int dice = Mathf.Clamp(v.Dice, 1, 3);
+            if (ui.DevFaces != null)
+                for (int i = 0; i < ui.DevFaces.Length; i++)
+                {
+                    var b = ui.DevFaces[i];
+                    bool on = i / 6 < dice;
+                    if (b == null || b.Button == null) continue;
+                    Show(b.Button.gameObject, on);
+                    if (!on) continue;
+                    var f = DevMode.FaceAt(i / 6, i % 6);
+                    if (f == null) continue;
+                    Set(b.Label, (i % 6 + 1) + " " + f.Name);
+                    if (b.Background != null) b.Background.color = Color.Lerp(f.Color, new Color(0.1f, 0.1f, 0.16f), 0.45f);
+                }
+            if (ui.DevDieLabels != null)
+                for (int k = 0; k < ui.DevDieLabels.Length; k++)
+                {
+                    Show(ui.DevDieLabels[k], k < dice);
+                    Set(ui.DevDieLabels[k], $"Die {k + 1}  [{GameDirector.SlotKeys[Mathf.Min(k, 2)]} / {k + 1}]  - click a face to change it");
+                }
+            var ch = DevMode.Character;
+            Set(ui.DevHint, (ch != null ? ch.Name + ": " + ch.Description : "") +
+                "\nThe Boss row also brings that boss in at the start wave. Call Mom = the Sandal Mom's reward.");
         }
 
         void UpdateCharacters()

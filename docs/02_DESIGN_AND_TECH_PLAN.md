@@ -61,7 +61,7 @@ Run start (pick character + starting die)
 ### A4. Auto-weapons (Survivors layer)
 Always-on weapons with cooldowns, stacking up to 6 weapon slots and 6 passive slots:
 - *Pip Shot* (starter): fires dice-pip bullets at the nearest enemy.
-- *Orbiting Dice*: small dice orbit and hit enemies.
+- *Dice Shields* (was Orbiting Dice): dice orbit as shields that block enemy bullets and bounce enemies back.
 - *Dice Cannon*: slow heavy shots whose damage = a roll of d6×level.
 - *Card Fan*, *Chip Ring*, *Lucky Aura*, ... (casino/tabletop theme).
 - **Evolutions:** max weapon + matching passive + matching face → evolved weapon (e.g. Pip Shot + Bolt face V = "Loaded Barrage").

@@ -83,7 +83,7 @@ namespace DiceMania.Game
                 EnemyBullet = RenderAssets.ModelId("EnemyBullet", ShapeId.Sphere), PlayerBullet = RenderAssets.ModelId("PlayerBullet", ShapeId.Sphere),
                 Xp = RenderAssets.ModelId("Xp", ShapeId.Diamond), Gold = RenderAssets.ModelId("Gold", ShapeId.Cube),
                 Heal = RenderAssets.ModelId("Heal", ShapeId.Sphere), Chest = RenderAssets.ModelId("Chest", ShapeId.Cube),
-                Shell = RenderAssets.ModelId("Shell", ShapeId.Cube),
+                Shell = RenderAssets.ModelId("Shell", ShapeId.Cube), Sandal = RenderAssets.ModelId("Sandal", ShapeId.Cube),
             };
 
             Rig = CameraRig.Create();
@@ -305,7 +305,10 @@ namespace DiceMania.Game
             UpdateAbility(rdt, mw);
             UpdateCopy(rdt, mw);
             ProcessEcsEvents();
+            GrantPendingRewards();
             if (State != GameState.Playing) return;
+            UpdateDevCheats();
+            UpdateBossRewards(dt);
             UpdateWave(dt);
 
             if (pendingLevelUps > 0 || pendingChests > 0) OpenLevelUp();
@@ -417,7 +420,11 @@ namespace DiceMania.Game
                 int d = kills[i].Def;
                 if (d < 0 || d >= GameDatabase.Enemies.Count) continue;
                 MetaProgress.AddKills(GameDatabase.Enemies[d].Id, 1);
-                if (kills[i].Boss != 0) MetaProgress.AddBossBeaten(GameDatabase.Enemies[d].Id);
+                if (kills[i].Boss != 0)
+                {
+                    MetaProgress.AddBossBeaten(GameDatabase.Enemies[d].Id);
+                    QueueBossReward(GameDatabase.Enemies[d]);
+                }
             }
             kills.Clear();
 
@@ -437,7 +444,19 @@ namespace DiceMania.Game
                         if (Ecs.EnemyCount >= maxEnemies) break;
                         float a = k * Mathf.PI * 2f / Mathf.Max(1, r.Count);
                         float2 p = r.Pos + new float2(Mathf.Cos(a), Mathf.Sin(a)) * 1.2f;
-                        SpawnScaled(def, p, false);
+                        var child = SpawnScaled(def, p, false);
+                        // Split-offs pop out stunned for a moment so they never hit you the frame they appear.
+                        float grace = GameDatabase.Cfg("SplitSpawnGrace", 0.7f);
+                        if (grace > 0f && em.Exists(child))
+                        {
+                            var en = em.GetComponentData<DiceMania.ECS.Enemy>(child);
+                            en.FreezeTimer = grace;
+                            var hp = em.GetComponentData<DiceMania.ECS.Health>(child);
+                            float m = GameDatabase.Cfg("SplitChildHpMult", 0.6f);
+                            hp.Value *= m; hp.Max *= m;
+                            em.SetComponentData(child, en);
+                            em.SetComponentData(child, hp);
+                        }
                     }
                 }
                 copy.Dispose();

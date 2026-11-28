@@ -214,11 +214,12 @@ namespace DiceMania.ECS
         public byte VfxFlip;        // mirror the effect (melee swings alternate direction)
         public float2 Dir;          // ZoneFlags.Cone: facing
         public float ConeCos;       // ZoneFlags.Cone: cos(half angle)
+        public float PlayerDamage;  // > 0: also hurts the hero when it goes off (a boss's sandal)
     }
 
     public static class ZoneVfx
     {
-        public const byte None = 0, Explosion = 1, Meteor = 2, Frost = 3, Devour = 4, Mend = 5, Aegis = 6, Slash = 7;
+        public const byte None = 0, Explosion = 1, Meteor = 2, Frost = 3, Devour = 4, Mend = 5, Aegis = 6, Slash = 7, Sandal = 8;
     }
 
     public struct Orbiter : IComponentData { public float Angle; public float Distance; public float AngularSpeed; }

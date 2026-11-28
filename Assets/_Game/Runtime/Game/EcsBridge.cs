@@ -268,6 +268,8 @@ namespace DiceMania.Game
                 SummonDef = GameDatabase.Enemy(p.SummonEnemy)?.Index ?? -1,
             };
             if (p.Type == PatternType.Summon) s.Count = math.max(1, p.Count);
+            if (p.Type == PatternType.Sandal) { s.Damage *= GameDatabase.Cfg("SandalDamageMult", 2f); s.Range = math.max(s.Range, 26f); }
+            if (p.Type == PatternType.Stream) s.Damage *= GameDatabase.Cfg("StreamDamageMult", 0.5f);
             return s;
         }
 
@@ -376,10 +378,15 @@ namespace DiceMania.Game
                     for (int k = 0; k < slot.Count; k++)
                     {
                         var e = em.Instantiate(Prefabs.Orbiter);
+                        // Dice shields: flat plates facing outward that block enemy bullets and bounce enemies back.
                         float size = 0.55f * math.sqrt(run.Area);
                         em.SetComponentData(e, new Pos { Value = PlayerPos });
-                        em.SetComponentData(e, new Radius { Value = size * 0.6f });
-                        em.SetComponentData(e, new Visual { Mesh = (byte)ShapeId.Cube, Scale = new float3(size), Y = 0.7f, Spin = 5f, Color = slot.Color });
+                        em.SetComponentData(e, new Radius { Value = size * 0.9f });
+                        em.SetComponentData(e, new Visual
+                        {
+                            Mesh = (byte)ShapeId.Cube, Scale = new float3(size * 0.32f, size * 1.25f, size * 1.8f), Y = 0.7f,
+                            Color = new float4(slot.Color.xyz, 0.85f), Fx = VisualFx.Halo,
+                        });
                         em.SetComponentData(e, new Projectile
                         {
                             Kind = ProjKind.Orbit, Damage = slot.Damage, Life = 1e9f, Pierce = 9999, Knockback = slot.Knockback,
@@ -628,6 +635,15 @@ namespace DiceMania.Game
             em.SetComponentData(e, new Pos { Value = pos });
             em.SetComponentData(e, d);
             em.SetComponentData(e, new Visual { Mesh = mesh, Scale = new float3(size), Y = size * 0.5f, Color = d.Color, Flash = 1f, SquashAmp = 1f });
+        }
+
+        /// <summary>A player-owned sandal (Call Mom's big sandal): lands on <paramref name="to"/> and hits enemies only.</summary>
+        public void ThrowSandal(float2 from, float2 to, float radius, float damage, float4 color)
+        {
+            var ecb = new EntityCommandBuffer(Allocator.Temp);
+            SpawnUtil.ThrowSandal(ecb, Prefabs, from, to, SpawnUtil.SandalFlight(math.distance(from, to), 16f), radius, damage, 0f, color);
+            ecb.Playback(Em);
+            ecb.Dispose();
         }
 
         public NativeArray<Pos> DecoyPositions(Allocator a) => decoyQ.ToComponentDataArray<Pos>(a);

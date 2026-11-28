@@ -12,9 +12,10 @@ namespace DiceMania.Data
         Count
     }
 
-    public enum WeaponKind { PipShot = 0, Orbit = 1, Cannon = 2, CardFan = 3, ChipRing = 4, Aura = 5, Clones = 6 }
+    public enum WeaponKind { PipShot = 0, Orbit = 1, Cannon = 2, CardFan = 3, ChipRing = 4, Aura = 5, Clones = 6, Mom = 7 }
     public enum EnemyBehaviour { Chaser = 0, Keeper = 1, Turret = 2, Rusher = 3, Swarm = 4, Boss = 5 }
-    public enum PatternType { None = 0, Aimed = 1, Spread = 2, Ring = 3, Spiral = 4, Random = 5, Summon = 6 }
+    /// <summary>Stream = a tracking cone of bullets (the scream); Sandal = a huge thrown sandal that lands with a shockwave.</summary>
+    public enum PatternType { None = 0, Aimed = 1, Spread = 2, Ring = 3, Spiral = 4, Random = 5, Summon = 6, Stream = 7, Sandal = 8 }
     public enum ShopType { FaceUpgrade, NewFace, LoadFace, WeaponUpgrade, Relic, Heal, RollCharge, ExtraDie, Clones }
 
     /// <summary>
@@ -137,6 +138,7 @@ namespace DiceMania.Data
         public int MinLevel;
         public float LevelWeight;
         public string Model;        // prefab in Resources/Models (default "Enemy_<Id>", falling back to the Shape)
+        public string Reward;       // weapon id granted (or levelled up) when you kill it (bosses)
         public bool IsBoss => Behaviour == EnemyBehaviour.Boss;
     }
 

@@ -89,6 +89,19 @@ namespace DiceMania.ECS
                     n = c;
                     break;
                 }
+                case PatternType.Stream:
+                {
+                    // The scream: a cone of bullets that slowly swings toward the target (Spin = max turn in degrees per volley).
+                    float delta = baseAngle - s.Angle;
+                    delta -= 360f * math.floor((delta + 180f) / 360f);
+                    float turn = s.Spin > 0f ? s.Spin : 3f;
+                    s.Angle += math.clamp(delta, -turn, turn);
+                    int c = math.max(1, s.Count);
+                    for (int i = 0; i < c; i++)
+                        Emit(ecb, pf, origin, Dir(s.Angle + rng.NextFloat(-0.5f, 0.5f) * s.Spread), player, ref s, enemyLife, color, size, playerTemplate);
+                    n = c;
+                    break;
+                }
                 case PatternType.Random:
                 {
                     int c = math.max(1, s.Count);
@@ -99,6 +112,43 @@ namespace DiceMania.ECS
                 }
             }
             return n;
+        }
+
+        /// <summary>
+        /// Throw a huge sandal: it arcs to <paramref name="to"/> (telegraphed by a ring) and lands with a shockwave that hits
+        /// every enemy in <paramref name="radius"/> for <paramref name="enemyDamage"/> and, for a boss's sandal, the hero for <paramref name="playerDamage"/>.
+        /// </summary>
+        public static void ThrowSandal(EntityCommandBuffer ecb, in Prefabs pf, float2 from, float2 to, float flight, float radius,
+            float enemyDamage, float playerDamage, float4 color)
+        {
+            var z = ecb.Instantiate(pf.Zone);
+            ecb.SetComponent(z, new Pos { Value = to });
+            ecb.SetComponent(z, new DamageZone
+            {
+                Damage = enemyDamage, Radius = radius, Delay = flight, Life = 0.35f, Interval = 1f, Timer = 0f, Flags = ZoneFlags.SingleTick,
+                Knockback = 9f, Color = new float4(color.xyz, 0.45f), Vfx = ZoneVfx.Sandal, PlayerDamage = playerDamage,
+            });
+            ecb.SetComponent(z, new Visual { Mesh = (byte)ShapeId.Ring, Scale = new float3(radius * 2f, 1f, radius * 2f), Y = 0.05f, Color = new float4(color.xyz, 0.4f) });
+            Fx.ThrownSandal(ecb, pf.Particle, from, to, flight, math.clamp(radius * 0.55f, 1.2f, 4f), new float4(color.xyz, 0.35f));
+        }
+
+        /// <summary>Flight time of a thrown sandal: farther throws take longer (0.7 - 1.6 s).</summary>
+        public static float SandalFlight(float dist, float speed) => math.clamp(dist / math.max(4f, speed), 0.7f, 1.6f);
+
+        /// <summary>Throw Count sandals at <paramref name="target"/>: one on it, the rest beside it (Spread = blast radius).</summary>
+        public static void ThrowSandals(EntityCommandBuffer ecb, in Prefabs pf, in Shooter s, float2 from, float2 target, float enemyDamage,
+            float playerDamage, float4 color)
+        {
+            float2 d = SafeNormalize(target - from, new float2(1f, 0f));
+            float2 side = new float2(-d.y, d.x);
+            float radius = s.Spread > 0f ? s.Spread : 4f;
+            int c = math.max(1, s.Count);
+            for (int i = 0; i < c; i++)
+            {
+                float k = i == 0 ? 0f : (i % 2 == 1 ? 1f : -1f) * ((i + 1) / 2) * radius * 1.5f;
+                float2 to = target + side * k;
+                ThrowSandal(ecb, pf, from, to, SandalFlight(math.distance(from, to), s.BulletSpeed), radius, enemyDamage, playerDamage, color);
+            }
         }
 
         static void Emit(EntityCommandBuffer ecb, in Prefabs pf, float2 origin, float2 dir, bool player, ref Shooter s,

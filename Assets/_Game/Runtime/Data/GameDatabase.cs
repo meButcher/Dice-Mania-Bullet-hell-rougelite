@@ -213,6 +213,7 @@ namespace DiceMania.Data
                     MinLevel = t.HasColumn("MinLevel") ? t.Int(r, "MinLevel") : 0,
                     LevelWeight = t.HasColumn("LevelWeight") ? t.Float(r, "LevelWeight") : 0f,
                     Model = t.HasColumn("Model") ? t.Str(r, "Model") : "",
+                    Reward = t.HasColumn("Reward") ? t.Str(r, "Reward") : "",
                 };
                 e.Pattern = Pattern(t.Str(r, "Pattern", "none")) ?? Pattern("none");
                 e.CopyPattern = Pattern(t.Str(r, "CopyPattern", "none")) ?? e.Pattern;
@@ -251,7 +252,9 @@ namespace DiceMania.Data
                     if (Enemy(id) == null) { CsvTable.Warn($"[Waves] wave {w.Wave}: unknown enemy '{id}'"); continue; }
                     w.Mix.Add((id, kv.Length > 1 ? ParseF(kv[1], 1) : 1));
                 }
-                if (w.IsBossWave && Enemy(w.Boss) == null) CsvTable.Warn($"[Waves] wave {w.Wave}: unknown boss '{w.Boss}'");
+                if (w.IsBossWave)
+                    foreach (var b in w.Boss.Split('|'))
+                        if (Enemy(b.Trim()) == null) CsvTable.Warn($"[Waves] wave {w.Wave}: unknown boss '{b}'");
                 Waves.Add(w);
             }
             Waves.Sort((a, b) => a.Wave.CompareTo(b.Wave));

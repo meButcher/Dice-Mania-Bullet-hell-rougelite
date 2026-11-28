@@ -45,6 +45,29 @@ namespace DiceMania.Tests
         }
 
         [Test]
+        public void SandalMomShieldsAndSplitterData()
+        {
+            var sp = GameDatabase.Enemy("splitter");
+            Assert.LessOrEqual(sp.HP, 30f, "the Splitter is gentler (it used to wipe runs from wave 4)");
+            Assert.LessOrEqual(sp.SplitCount, 2);
+            Assert.Greater(GameDatabase.Cfg("SplitSpawnGrace", 0f), 0f, "split-offs pop out stunned");
+
+            var mom = GameDatabase.Enemy("mom");
+            Assert.IsNotNull(mom, "the Sandal Mom boss is in the Enemies sheet");
+            Assert.IsTrue(mom.IsBoss);
+            Assert.AreEqual("mom", mom.Reward, "killing her gives Call Mom");
+            Assert.IsTrue(mom.BossPhases.Exists(p => p.Pattern.Type == PatternType.Sandal), "she throws sandals");
+            Assert.IsTrue(mom.BossPhases.Exists(p => p.Pattern.Type == PatternType.Stream), "she screams (stream)");
+            var w = GameDatabase.Weapon("mom");
+            Assert.IsNotNull(w);
+            Assert.AreEqual(WeaponKind.Mom, w.Kind);
+            Assert.AreEqual(0, w.Weight, "Call Mom is a boss reward, never a random level-up card");
+            Assert.IsTrue(GameDatabase.Waves.Exists(x => x.IsBossWave && x.Boss.Contains("mom")), "a boss wave can be the Sandal Mom");
+
+            Assert.AreEqual("Dice Shields", GameDatabase.Weapon("orbit").Name);
+        }
+
+        [Test]
         public void WeightedRollRespectsWeights()
         {
             var die = Die.FromIds(new[] { "bolt", "copy", "mend", "twin", "devour", "reroll" });

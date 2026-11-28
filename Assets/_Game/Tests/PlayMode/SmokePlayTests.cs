@@ -6,6 +6,7 @@ using DiceMania.Game;
 using DiceMania.Presentation;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -596,6 +597,194 @@ namespace DiceMania.Tests
             Capture("triple_dice_used");
             d.QuitToMenu();
         }
+
+        [UnityTest]
+        [Timeout(150000)]
+        public IEnumerator SandalMomThrowsScreamsAndRewardsCallMom()
+        {
+            var d = GameDirector.Instance;
+            GameInput.Bot = new Bot { Still = true }.Apply;
+            GameDirector.DebugTimeScale = 2f;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            var mom = GameDatabase.Enemy("mom");
+            float2 pp = d.Ecs.PlayerPos;
+            var boss = d.Ecs.SpawnEnemy(mom, pp + new float2(0f, 9f), false, 1f, 1f, 0f);
+            var em = d.Ecs.Em;
+            var zoneQ = em.CreateEntityQuery(typeof(DamageZone));
+            var shotQ = em.CreateEntityQuery(typeof(EnemyShot));
+            float hp0 = d.Ecs.PlayerHealth.Value;
+
+            // Her first phase throws a huge sandal at you (a telegraphed ring that hurts you when it lands).
+            bool sawSandal = false, hurt = false;
+            int maxShots = 0;
+            float start = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - start < 14f && !(sawSandal && hurt && maxShots >= 12))
+            {
+                using (var zs = zoneQ.ToComponentDataArray<DamageZone>(Allocator.Temp))
+                    foreach (var z in zs) if (z.Vfx == ZoneVfx.Sandal && z.PlayerDamage > 0f) sawSandal = true;
+                if (d.Ecs.PlayerHealth.Value < hp0) hurt = true;
+                maxShots = Mathf.Max(maxShots, shotQ.CalculateEntityCount());
+                if (sawSandal && !hurt) { var h = d.Ecs.PlayerHealth; h.Value = Mathf.Max(h.Value, 60f); d.Ecs.SetPlayerHealth(h); }
+                if (hurt) { var b = d.Ecs.Get<Buffs>(); b.Invuln = 999f; d.Ecs.Set(b); }
+                if (d.State == GameState.LevelUp) d.PickOffer(0);
+                yield return null;
+            }
+            Capture("sandal_mom");
+            Assert.IsTrue(sawSandal, "the Sandal Mom throws a sandal at the hero");
+            Assert.IsTrue(hurt, "a sandal landing on the hero hurts");
+            Assert.GreaterOrEqual(maxShots, 12, "her scream is a stream of bullets");
+
+            // Kill her: Call Mom.
+            Assert.IsNull(d.Run.FindWeapon("mom"));
+            start = Time.realtimeSinceStartup;
+            while (em.Exists(boss) && Time.realtimeSinceStartup - start < 15f)
+            {
+                if (d.State == GameState.LevelUp) d.PickOffer(0);
+                var h = em.GetComponentData<Health>(boss);
+                if (h.Value > 1f) { h.Value = 1f; em.SetComponentData(boss, h); }
+                var bp = em.GetComponentData<Pos>(boss).Value;
+                d.Ecs.SpawnPlayerShot(bp - new float2(3f, 0f), new float2(1f, 0f),
+                    new Projectile { Kind = ProjKind.Normal, Damage = 5f, Life = 1f, Speed = 20f, Knockback = 1f }, Data.ShapeId.Cube, 0.4f, new float4(1f));
+                yield return null;
+            }
+            yield return WaitReal(0.3f);
+            var reward = d.Run.FindWeapon("mom");
+            Assert.IsNotNull(reward, "killing the Sandal Mom gives Call Mom");
+            Assert.AreEqual(1, reward.Level);
+
+            // She comes back as your clone and throws sandals at enemies; from Lv 2 a giant sandal falls too.
+            var grunt = GameDatabase.Enemy("grunt");
+            for (int i = 0; i < 4; i++) d.Ecs.SpawnEnemy(grunt, d.Ecs.PlayerPos + new float2(6f + i, 3f), false, 50f, 0f, 0f);
+            yield return WaitReal(1.6f);
+            Assert.GreaterOrEqual(d.Ecs.DecoyCount, 1, "Call Mom brings the Mom clone");
+            d.DebugSetMom(2);
+            bool ownSandal = false;
+            start = Time.realtimeSinceStartup;
+            while (!ownSandal && Time.realtimeSinceStartup - start < 6f)
+            {
+                using (var zs = zoneQ.ToComponentDataArray<DamageZone>(Allocator.Temp))
+                    foreach (var z in zs) if (z.Vfx == ZoneVfx.Sandal && z.PlayerDamage <= 0f && z.Damage > 0f) ownSandal = true;
+                if (d.State == GameState.LevelUp) d.PickOffer(0);
+                yield return null;
+            }
+            Capture("call_mom");
+            Assert.IsTrue(ownSandal, "the Mom clone / giant sandal hits enemies");
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator DiceShieldsBlockEnemyBullets()
+        {
+            var d = GameDirector.Instance;
+            GameInput.Bot = new Bot { Still = true }.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            d.Run.Weapons.Add(new OwnedWeapon { Def = GameDatabase.Weapon("orbit"), Level = 1 });
+            d.RefreshBuild();
+            yield return null;
+            yield return null;
+            var em = d.Ecs.Em;
+            var orbQ = em.CreateEntityQuery(typeof(Orbiter), typeof(Pos));
+            float2 shieldPos;
+            using (var op = orbQ.ToComponentDataArray<Pos>(Allocator.Temp))
+            {
+                Assert.Greater(op.Length, 0, "Dice Shields circle the hero");
+                shieldPos = op[0].Value;
+            }
+            var pf = d.Ecs.Prefabs;
+            Entity Shot(float2 at)
+            {
+                var e = em.Instantiate(pf.EnemyShot);
+                em.SetComponentData(e, new Pos { Value = at });
+                em.SetComponentData(e, new Vel { Value = float2.zero });
+                em.SetComponentData(e, new EnemyShot { Damage = 5f, Life = 3f, Radius = 0.15f });
+                em.SetComponentData(e, new Visual { Mesh = (byte)Data.ShapeId.Sphere, Scale = new float3(0.3f), Y = 0.6f, Color = new float4(1f) });
+                return e;
+            }
+            var onShield = Shot(shieldPos);
+            var far = Shot(d.Ecs.PlayerPos + new float2(14f, 14f));
+            yield return null;
+            yield return null;
+            Assert.IsFalse(em.Exists(onShield), "a bullet touching a shield is blocked");
+            Assert.IsTrue(em.Exists(far), "bullets elsewhere keep flying");
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator SplitOffsPopOutStunned()
+        {
+            var d = GameDirector.Instance;
+            GameInput.Bot = new Bot { Still = true }.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            var em = d.Ecs.Em;
+            var sp = d.Ecs.SpawnEnemy(GameDatabase.Enemy("splitter"), d.Ecs.PlayerPos + new float2(8f, 0f), false, 1f, 1f, 0f);
+            var h = em.GetComponentData<Health>(sp); h.Value = 0.5f; em.SetComponentData(sp, h);
+            float2 at = em.GetComponentData<Pos>(sp).Value;
+            d.Ecs.SpawnPlayerShot(at - new float2(2f, 0f), new float2(1f, 0f),
+                new Projectile { Kind = ProjKind.Normal, Damage = 5f, Life = 1f, Speed = 20f, Knockback = 0f }, Data.ShapeId.Cube, 0.4f, new float4(1f));
+            int swarmerDef = GameDatabase.Enemy("swarmer").Index;
+            bool found = false;
+            float start = Time.realtimeSinceStartup;
+            while (!found && Time.realtimeSinceStartup - start < 3f)
+            {
+                yield return null;
+                using (var ents = d.Ecs.EnemyEntities(Allocator.Temp))
+                    foreach (var e in ents)
+                    {
+                        var en = em.GetComponentData<Enemy>(e);
+                        if (en.Def != swarmerDef) continue;
+                        found = true;
+                        Assert.Greater(en.FreezeTimer, 0f, "a split-off swarmer starts stunned");
+                    }
+            }
+            Assert.IsTrue(found, "the splitter splits");
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(90000)]
+        public IEnumerator DevModeStartsADraftedRun()
+        {
+            var d = GameDirector.Instance;
+            var ui = Object.FindFirstObjectByType<UiRefs>();
+            Assert.IsNotNull(ui.PageDev, "the menu has the Dev Mode page");
+            Assert.IsNotNull(ui.DevModeButton.Button, "and a Dev Mode button");
+            GameInput.Bot = new Bot { Still = true }.Apply;
+            var v = new DevSettings
+            {
+                Character = GameDatabase.Characters[0].Id, Dice = 3, FaceLevel = 3, Wave = 7, Boss = "mom", Level = 5,
+                Weapon = "orbit", MomLevel = 2, God = true, FreeRolls = true,
+            };
+            for (int i = 0; i < 6; i++) v.Faces[i] = "meteor";
+            v.Faces[6] = "frost";
+            d.StartRun(GameDatabase.Characters[0], v);
+            Assert.IsTrue(d.DevRun);
+            Assert.AreEqual(7, d.Run.Wave, "starts at the drafted wave");
+            Assert.AreEqual(3, d.Run.Dice.Count, "with the drafted number of dice");
+            Assert.AreEqual("meteor", d.Run.Dice[0].Slots[3].Face.Id, "and the drafted faces");
+            Assert.AreEqual("frost", d.Run.Dice[1].Slots[0].Face.Id);
+            Assert.AreEqual(3, d.Run.Dice[0].Slots[0].Level);
+            Assert.AreEqual(5, d.Run.Level);
+            Assert.IsNotNull(d.Run.FindWeapon("orbit"));
+            Assert.AreEqual(2, d.Run.FindWeapon("mom").Level);
+            Assert.IsTrue(d.BossAlive, "the drafted boss comes in at the start");
+            yield return WaitReal(0.5f);
+            Assert.AreEqual(mom(), d.BossName);
+            var h = d.Ecs.PlayerHealth; h.Value = 5f; d.Ecs.SetPlayerHealth(h);
+            yield return WaitReal(0.3f);
+            Assert.Greater(d.Ecs.PlayerHealth.Value, 5f, "God mode refills HP");
+            d.Run.RollsLeft = 0;
+            yield return WaitReal(0.2f);
+            Assert.GreaterOrEqual(d.Run.RollsLeft, 1, "free rolls");
+            Capture("dev_run");
+            d.QuitToMenu();
+            Assert.IsFalse(d.DevRun && d.State == GameState.Playing);
+        }
+
+        static string mom() => GameDatabase.Enemy("mom").Name;
 
         // ------------------------------------------------------------------ helpers
 

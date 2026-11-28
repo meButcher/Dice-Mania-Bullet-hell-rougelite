@@ -83,13 +83,26 @@ namespace DiceMania.ECS
                 {
                     if (!ep.IsCreated) ep = enemyQ.ToComponentDataArray<Pos>(Allocator.Temp);
                     int best = -1;
-                    float bd = 16f * 16f;
+                    float reach = d.Gun.Pattern == (byte)PatternType.Sandal ? 20f : 16f;
+                    float bd = reach * reach;
                     for (int i = 0; i < ep.Length; i++)
                     {
                         float dd = math.distancesq(ep[i].Value, p);
                         if (dd < bd) { bd = dd; best = i; }
                     }
-                    if (SpawnUtil.TickShooter(ref d.Gun, dt, best >= 0))
+                    if (d.Gun.Pattern == (byte)PatternType.Sandal)
+                    {
+                        d.Gun.Timer -= dt;
+                        if (d.Gun.Timer <= 0f && best >= 0)
+                        {
+                            d.Gun.Timer = d.Gun.Cooldown;
+                            SpawnUtil.ThrowSandals(ecb, pf, d.Gun, p, ep[best].Value, d.Gun.Damage * stats.Might, 0f, new float4(d.Color.xyz, 1f));
+                            v.SquashAmp = 0.8f;
+                            v.SquashT = 0f;
+                            sfx.Add(new SfxEvent { Id = Sfx.Heavy });
+                        }
+                    }
+                    else if (SpawnUtil.TickShooter(ref d.Gun, dt, best >= 0))
                     {
                         float2 aim = SpawnUtil.SafeNormalize(ep[best].Value - p, new float2(1, 0));
                         var tpl = new Projectile { Kind = ProjKind.Normal, Life = 2f, Pierce = 1, Knockback = 0.8f };

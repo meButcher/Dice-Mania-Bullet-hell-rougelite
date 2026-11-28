@@ -77,7 +77,7 @@ namespace DiceMania.ECS
             {
                 var w = slots[i];
                 var kind = (WeaponKind)w.Kind;
-                if (kind == WeaponKind.Orbit || kind == WeaponKind.Aura || kind == WeaponKind.Clones || dead) continue; // clones run below
+                if (kind == WeaponKind.Orbit || kind == WeaponKind.Aura || kind == WeaponKind.Clones || kind == WeaponKind.Mom || dead) continue; // clones run below
                 w.Timer -= dt;
                 if (w.Timer > 0f) { slots[i] = w; continue; }
 
@@ -199,12 +199,14 @@ namespace DiceMania.ECS
                 v.Flash = math.max(v.Flash, g.Kick * 0.9f);
             }
 
-            // Orbiters circle the player.
-            foreach (var (orb, pos) in SystemAPI.Query<RefRW<Orbiter>, RefRW<Pos>>())
+            // Dice shields circle the player, their flat side facing out.
+            foreach (var (orb, pos, ovis) in SystemAPI.Query<RefRW<Orbiter>, RefRW<Pos>, RefRW<Visual>>())
             {
                 orb.ValueRW.Angle += orb.ValueRO.AngularSpeed * dt;
                 math.sincos(orb.ValueRO.Angle, out float s, out float c);
                 pos.ValueRW.Value = ppos + new float2(c, s) * orb.ValueRO.Distance;
+                ovis.ValueRW.RotY = -math.atan2(s, c);
+                ovis.ValueRW.Flash = math.max(0f, ovis.ValueRO.Flash - dt * 5f);
             }
 
             // Shadow clones (Clones passive) follow loosely and shoot; with a form they fire that enemy's pattern.

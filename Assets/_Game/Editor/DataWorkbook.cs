@@ -47,7 +47,7 @@ namespace DiceMania.EditorTools
             { "Relics", "Dice Forge relics (permanent bonuses for the run)" },
             { "Shop", "Dice Forge offers: weight, base cost, cost growth per wave, first wave (ExtraDie = Double / Triple Dice)" },
             { "Enemies", "Enemy stats, movement, bullet pattern, drops, splitting, boss phases, what you become when you Morph into them, and when they join as you level up (MinLevel / LevelWeight)" },
-            { "Patterns", "Bullet patterns (Aimed / Spread / Ring / Spiral / Random / Summon)" },
+            { "Patterns", "Bullet patterns (Aimed / Spread / Ring / Spiral / Random / Summon / Stream = the scream / Sandal = thrown sandal)" },
             { "Waves", "Each wave: length, spawn rates, enemy mix (id:weight|id:weight), elites, HP / damage scaling, boss, events" },
             { "Meta", "Permanent upgrades bought with chips between runs" },
         };
@@ -256,6 +256,7 @@ namespace DiceMania.EditorTools
                 ("1 Bullet  -  2 Duplicate (drops a decoy that pulls enemies in)  -  3 Melee  -  4 Heal  -  5 Devour  -  6 Refresh (refills your rolls). The Mimic hero rolls Morph on 6 instead of Refresh.", XlsxIO.Style.Body),
                 ("Faces tab: Cooldown = seconds between uses (CooldownPerLevel changes it per level), Uses = how many times before it is spent (0 = unlimited), Auto = 1 keeps using it while the button is held.", XlsxIO.Style.Body),
                 ("Double / Triple Dice (Config DoubleDiceLevel / TripleDiceLevel, Shop ExtraDie): each die keeps its own ability, used with Q / E / R or 1 / 2 / 3 or its button in the bottom-centre bar.", XlsxIO.Style.Body),
+                ("The Sandal Mom (Enemies mom, patterns sandal / scream): killing her gives her Reward weapon, Call Mom (Weapons mom, Config Mom*). Waves Boss 'a|b' = one of them.", XlsxIO.Style.Body),
                 ("Difficulty: Waves sets the base of each wave; from Config LevelScaleStart the Level*Growth keys scale enemies with your level, and Enemies MinLevel adds stronger types.", XlsxIO.Style.Body),
                 ("", XlsxIO.Style.Body),
                 ("Tabs", XlsxIO.Style.Heading),

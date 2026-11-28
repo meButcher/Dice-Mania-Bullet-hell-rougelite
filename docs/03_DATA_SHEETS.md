@@ -31,7 +31,7 @@ While the Unity editor is open the workbook and the CSVs stay in sync **both way
 | `Relics.csv` | Forge relics (permanent run bonuses) |
 | `Shop.csv` | Dice Forge offer types: weight, base cost, cost growth per wave, first wave |
 | `Enemies.csv` | Enemy stats, behaviour, bullet pattern, drops, splitting, boss phases, **what you get when you Copy them** |
-| `Patterns.csv` | Bullet patterns (Aimed / Spread / Ring / Spiral / Random / Summon) |
+| `Patterns.csv` | Bullet patterns (Aimed / Spread / Ring / Spiral / Random / Summon / Stream / Sandal) |
 | `Waves.csv` | Each wave: duration, spawn rates, enemy mix (`id:weight|…`), elites, HP/damage scaling, boss, spawn events |
 | `Meta.csv` | Permanent upgrades bought with chips between runs |
 
@@ -71,6 +71,7 @@ Adding a **new face** needs one line of code in `GameDirector.Dice.cs → Activa
 |---|---|
 | `MinLevel` / `LevelWeight` | From player level `MinLevel` on, the enemy joins every wave's mix with this weight (+`LevelEnemyWeightGrowth` per level above). 0 = only in the waves that list it |
 | `Model` | Prefab in `Resources/Models` to draw it with (empty = `Enemy_<Id>`, falling back to `Shape`) |
+| `Reward` | Weapon id given when you kill it (or levelled up if you have it) - the Sandal Mom gives `mom` (Call Mom) |
 
 Config keys for the curve: `LevelScaleStart` (no level scaling before this level), `LevelHpGrowth` / `LevelDamageGrowth`
 (compounding per level past it), `LevelSpawnGrowth`, `LevelMaxAliveGrowth`, `LevelEliteGrowth`, `LevelSpeedGrowth` (linear per
@@ -84,6 +85,27 @@ button in the HUD's bottom-centre bar. Faces shown by several dice get the combo
 - Level-up card: `DoubleDiceLevel` (6) and `TripleDiceLevel` (14) = first level the card can show, `ExtraDieCardWeight` = how often.
 - Forge: the `ExtraDie` row in `Shop.csv`. `MaxDice` (3) caps both. A new die copies your first die's faces at Lv 1.
 
+### The Sandal Mom (boss) and Call Mom
+- **Enemies → `mom`** (wave 10 is her or Snake Eyes: `Boss` = `mom|snakeeyes` picks one). `BossPatterns` cycles
+  `sandal` (a huge sandal thrown at where you stand: a ring shows where it lands, the shockwave hits you and every enemy in the
+  ring), `scream` (a stream of bullets that sweeps in from one side and tracks you), `sandal3` (three at once) and rusher summons.
+- **Patterns**: `Sandal` - `Count` sandals, `Spread` = blast radius, `Cooldown`; damage = `BulletDamage` × `SandalDamageMult`.
+  `Stream` - `Count` bullets per volley in a `Spread`-degree cone that turns at most `Spin` degrees per volley toward you;
+  damage per bullet = `BulletDamage` × `StreamDamageMult`.
+- **Weapons → `mom` (Call Mom, Kind `Mom`, Weight 0 = only from killing her)**: every `Cooldown` s she comes back as your clone
+  for `Life` s and throws `Count` sandals (radius `Area`, damage `Damage`) at the nearest enemies every `MomThrowEvery` s;
+  enemies within `MomTaunt` go for her. From level `MomBigSandalLevel` (2) a giant sandal (`MomBigSandalRadiusMult` ×
+  radius, `MomBigSandalDamageMult` × damage) also falls every `MomBigSandalEvery` s. Its upgrades show on level-up cards
+  with weight `RewardUpgradeWeight`.
+- The thrown sandal is the `Sandal` model prefab and the boss is `Enemy_mom` - both boxes for now, swap in the real models there.
+
+### Dice Shields (Weapons → `orbit`)
+Dice circle you as flat shields: any enemy bullet that touches one is blocked, and enemies that run into one take `Damage` and
+bounce back (`Knockback`). `Count` = shields, `Speed` = spin (rad/s), `Area` = distance.
+
+### Splitters
+`SplitSpawnGrace` (s) - split-offs pop out stunned and harmless; `SplitChildHpMult` - their HP multiplier.
+
 ### Clones and decoys
 - **Weapons → `clones` (Shadow Clones, Kind `Clones`)**: Count = clones (1 + 1 per level, max 5), Damage / Cooldown = their shot.
   At max level, level-up cards (and the Forge's `Clones` offer) let them take the form of any enemy with
@@ -94,7 +116,7 @@ button in the HUD's bottom-centre bar. Faces shown by several dice get the combo
 - **Morph**: `MorphDashSpeed`, `MorphDashTimeScale` (the dash into the locked enemy), `CopyAimTimeScale` (slow motion while aiming).
 
 ### Weapons.csv
-`Kind` = `PipShot | Orbit | Cannon | CardFan | ChipRing | Aura`. Per-level growth: Damage (+DamagePerLevel), Cooldown (×(1 − CooldownReductionPerLevel×(L−1))), Count, Pierce, Area. For **Orbit**, `Speed` = spin (rad/s) and `Area` = orbit distance. For **Aura**, `Area` = radius and `Cooldown` = tick time. Rows with `EvolvesFrom` are evolutions (offered when the base weapon is max level and you own the `EvolveRequires` passive).
+`Kind` = `PipShot | Orbit | Cannon | CardFan | ChipRing | Aura | Clones | Mom`. Per-level growth: Damage (+DamagePerLevel), Cooldown (×(1 − CooldownReductionPerLevel×(L−1))), Count, Pierce, Area. For **Orbit**, `Speed` = spin (rad/s) and `Area` = orbit distance. For **Aura**, `Area` = radius and `Cooldown` = tick time. Rows with `EvolvesFrom` are evolutions (offered when the base weapon is max level and you own the `EvolveRequires` passive).
 
 **Feel columns** (how a volley *feels*, see [04_GAME_FEEL.md](04_GAME_FEEL.md)):
 
@@ -132,4 +154,4 @@ Percent stats use fractions (`0.1` = +10%). `Luck` = crit chance. `DoublesChance
 - **Copy columns**: `CopyPattern` (the attack you get), `CopyDamageMult`, `CopyContactMult` (body-slam damage), `CopySpeedMult`, `CopyArmor`.
 
 ### Waves.csv
-`Duration = 0` means "until the boss dies". `SpawnRateStart → SpawnRateEnd` (enemies/second, ramps over the wave), `MaxAlive`, `Mix` (`grunt:6|rusher:2`), `EliteChance`, `HpMult/DamageMult/SpeedMult`, `Boss`, and periodic events (`EventEvery` seconds, `EventEnemy` × `EventCount` in a `ring` around you or a `pack`). After `FinalWave` (Config) the run goes endless and reuses the last wave with growing HP.
+`Duration = 0` means "until the boss dies". `SpawnRateStart → SpawnRateEnd` (enemies/second, ramps over the wave), `MaxAlive`, `Mix` (`grunt:6|rusher:2`), `EliteChance`, `HpMult/DamageMult/SpeedMult`, `Boss` (`a|b` = one of them at random), and periodic events (`EventEvery` seconds, `EventEnemy` × `EventCount` in a `ring` around you or a `pack`). After `FinalWave` (Config) the run goes endless and reuses the last wave with growing HP.

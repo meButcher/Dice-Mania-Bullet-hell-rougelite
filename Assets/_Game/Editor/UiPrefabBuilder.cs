@@ -88,6 +88,13 @@ namespace DiceMania.EditorTools
                         ui.TutorialHint.rectTransform.anchoredPosition = new Vector2(ui.TutorialHint.rectTransform.anchoredPosition.x, 170f);
                     added.Add("Panel_HUD/BottomCenter (ability bar)");
                 }
+                if (ui != null && ui.Menu != null && ui.PageHome != null && ui.PageDev == null)
+                {
+                    var backs = new System.Collections.Generic.List<ButtonUi>(ui.BackButtons ?? new ButtonUi[0]);
+                    BuildDevPage(ui.Menu.transform, ui.PageHome.transform, ui, backs);
+                    ui.BackButtons = backs.ToArray();
+                    added.Add("Panel_Menu/Page_Dev (Dev Mode) + its button on Page_Home");
+                }
                 // The tutorial line names the new controls (only if it still has the builder's old text).
                 const string oldTutorial = "WASD move  -  SPACE (or click the die) rolls  -  click / tap uses the rolled ability  -  ESC pause";
                 if (ui != null && ui.TutorialHint != null && ui.TutorialHint.text == oldTutorial)
@@ -506,6 +513,47 @@ namespace DiceMania.EditorTools
             ui.AbilityBarHint = Txt(Node(bar, "Hint", BCa, BCa, new Vector2(0, 142), new Vector2(640, 22)), "", 14, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.8f));
         }
 
+        /// <summary>Dev Mode: draft a run (hero, dice and their faces, wave, boss, level, weapons) to playtest quickly.</summary>
+        static void BuildDevPage(Transform m, Transform home, UiRefs ui, System.Collections.Generic.List<ButtonUi> backs)
+        {
+            ui.DevModeButton = Btn(BR(home, "DevModeButton", 20, 24, 180, 42), "DEV MODE", 16, new Color(0.18f, 0.42f, 0.34f), Color.white);
+            var dev = PanelRoot(m, "Page_Dev");
+            ui.PageDev = dev;
+            var d = dev.transform;
+            Txt(TC(d, "Header", 160, 1280, 34), "DEV MODE", 30, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            Txt(TC(d, "SubHeader", 188, 1280, 20), "Draft a run to playtest - click a value for the next one, SHIFT + click for the previous. Dev runs earn no chips.",
+                13, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.6f), FontStyle.Normal, false);
+
+            int rows = 10;
+            ui.DevRows = new RowSlot[rows];
+            for (int i = 0; i < rows; i++)
+            {
+                var r = Node(d, "DevRow_" + i, Ca, Ca, new Vector2(-330, 128 - i * 40), new Vector2(440, 34));
+                Img(r, Panel);
+                ui.DevRows[i] = new RowSlot
+                {
+                    Root = r.gameObject,
+                    Title = Label(r, "Title", 12, 0, 170, 34, "Setting", 15, TextAnchor.MiddleLeft, Color.white, FontStyle.Bold),
+                    Action = Btn(TL(r, "ValueButton", 184, 3, 248, 28), "-", 15, Slate, DarkText),
+                };
+            }
+
+            ui.DevFaces = new ButtonUi[18];
+            ui.DevDieLabels = new Text[3];
+            for (int k = 0; k < 3; k++)
+            {
+                float y = 110 - k * 90;
+                ui.DevDieLabels[k] = Txt(C(d, "DieLabel_" + k, 300, y + 32, 600, 22), "Die " + (k + 1), 14, TextAnchor.MiddleLeft, new Color(1, 1, 1, 0.8f), FontStyle.Bold);
+                for (int s = 0; s < 6; s++)
+                    ui.DevFaces[k * 6 + s] = Btn(C(d, "DevFace_" + k + "_" + s, 300 + (s - 2.5f) * 100, y, 96, 44), (s + 1).ToString(), 13, Slate, Color.white);
+            }
+            ui.DevClearFaces = Btn(C(d, "DevClearFacesButton", 300, -140, 300, 36), "Use the hero's own faces", 14, Muted, Color.white);
+            ui.DevHint = Txt(C(d, "DevHint", 300, -190, 600, 44), "", 13, TextAnchor.UpperCenter, new Color(1, 1, 1, 0.65f), FontStyle.Normal, false);
+            ui.DevStart = Btn(C(d, "DevStartButton", 0, -282, 340, 52), "START DEV RUN", 22, new Color(0.7f, 0.25f, 0.35f), Color.white);
+            ui.DevReset = Btn(BR(d, "DevResetButton", 20, 66, 170, 44), "Reset", 16, Muted, Color.white);
+            Back(d, ui, backs);
+        }
+
         static ButtonUi Back(Transform page, UiRefs ui, System.Collections.Generic.List<ButtonUi> backs)
         {
             var b = Btn(BL(page, "BackButton", 20, 66, 160, 44), "< Back", 18, Muted, Color.white);
@@ -609,6 +657,7 @@ namespace DiceMania.EditorTools
             Txt(TC(how.transform, "Header", 160, 1280, 30), "HOW TO PLAY", 30, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
             ui.HowToText = Txt(C(how.transform, "HowToText", 0, -50, 1120, 420), "", 16, TextAnchor.UpperLeft, Color.white);
             Back(how.transform, ui, backs);
+            BuildDevPage(m, hp, ui, backs);
             ui.BackButtons = backs.ToArray();
         }
 

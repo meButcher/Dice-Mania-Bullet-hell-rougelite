@@ -29,7 +29,10 @@ namespace DiceMania.Game
 
         // ------------------------------------------------------------------ run start / end
 
-        public void StartRun(CharacterDef ch)
+        public void StartRun(CharacterDef ch) => StartRun(ch, null);
+
+        /// <summary>Starts a run; <paramref name="dev"/> (Dev Mode) drafts the dice, wave, boss, level and weapons.</summary>
+        public void StartRun(CharacterDef ch, DevSettings dev)
         {
             if (ch == null) ch = GameDatabase.Characters[0];
             Ecs.ClearRun();
@@ -54,6 +57,8 @@ namespace DiceMania.Game
 
             maxEnemies = Mathf.RoundToInt(GameDatabase.Cfg("MaxEnemies", 900));
             pendingLevelUps = pendingChests = 0;
+            ResetBossRewards();
+            ApplyDev(dev);
             slowTimer = 0f;
             Floaters.Clear();
             Rig.Snap(Vector3.zero);
@@ -61,7 +66,7 @@ namespace DiceMania.Game
             MetaProgress.Data.TotalRuns++;
             MetaProgress.Save();
 
-            StartWave(1);
+            StartWave(dev != null ? Mathf.Max(1, dev.Wave) : 1);
         }
 
         void StartWave(int wave)
@@ -82,9 +87,11 @@ namespace DiceMania.Game
             BossAlive = false;
             bossesAliveCount = 0;
 
-            if (wd.IsBossWave && (wave <= FinalWave || wave % 5 == 0))
+            bool devBossNow = devBossPending;
+            devBossPending = false;
+            if ((wd.IsBossWave && (wave <= FinalWave || wave % 5 == 0)) || devBossNow)
             {
-                var bd = GameDatabase.Enemy(wd.Boss);
+                var bd = PickBoss(wd);
                 if (bd != null)
                 {
                     float2 pp = Ecs.PlayerPos;
@@ -387,6 +394,7 @@ namespace DiceMania.Game
 
         int AwardChips(bool won)
         {
+            if (DevRun) return 0; // Dev Mode runs earn nothing and set no records
             int cleared = Mathf.Max(0, Run.Wave - (won ? 0 : 1));
             float chips = cleared * GameDatabase.Cfg("ChipsPerWave", 4) + Run.BossesKilled * GameDatabase.Cfg("ChipsPerBoss", 20)
                           + Run.Kills * GameDatabase.Cfg("ChipsPerKill", 0.05f);

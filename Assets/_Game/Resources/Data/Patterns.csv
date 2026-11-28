@@ -16,3 +16,6 @@ random,Random,6,360,0,1,0,0.3,1,
 summon_swarmer,Summon,8,0,0,1,0,3,1,swarmer
 summon_rusher,Summon,5,0,0,1,0,3,1,rusher
 summon_gunner,Summon,3,0,0,1,0,3.5,1,gunner
+sandal,Sandal,1,4.5,0,1,0,1.8,1,
+sandal3,Sandal,3,3.5,0,1,0,2.6,1,
+scream,Stream,2,22,4,1,0,0.09,1.1,

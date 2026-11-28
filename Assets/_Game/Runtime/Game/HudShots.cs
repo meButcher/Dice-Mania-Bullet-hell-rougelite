@@ -194,6 +194,53 @@ namespace DiceMania.Game
                 yield return Shot("button_tap_used");
             }
 
+            // Dev Mode: the page, then a drafted run straight into the Sandal Mom (wave 10) with Dice Shields.
+            d.QuitToMenu();
+            yield return Wait(0.5f);
+            var ui = FindAnyObjectByType<UiRefs>();
+            if (ui != null && ui.DevModeButton != null && ui.DevModeButton.Button != null)
+            {
+                ui.DevModeButton.Button.onClick.Invoke();
+                yield return Wait(0.4f);
+                yield return Shot("dev_mode_page");
+                if (ui.BackButtons != null && ui.BackButtons.Length > 0) ui.BackButtons[ui.BackButtons.Length - 1].Button.onClick.Invoke();
+            }
+            var dev = new DevSettings { Character = "roller", Dice = 2, Wave = 10, Boss = "mom", Weapon = "orbit", God = true, FreeRolls = true };
+            d.StartRun(GameDatabase.Characters[0], dev);
+            var em = d.Ecs.Em;
+            var zoneQ = em.CreateEntityQuery(typeof(DiceMania.ECS.DamageZone));
+            var shotQ = em.CreateEntityQuery(typeof(DiceMania.ECS.EnemyShot));
+            bool SandalInFlight(bool hostile, float maxLeft = 99f)
+            {
+                using (var zs = zoneQ.ToComponentDataArray<DiceMania.ECS.DamageZone>(Allocator.Temp))
+                    foreach (var z in zs)
+                        if (z.Vfx == DiceMania.ECS.ZoneVfx.Sandal && z.Delay > 0.2f && z.Delay < maxLeft && (z.PlayerDamage > 0f) == hostile) return true;
+                return false;
+            }
+            t0 = Time.realtimeSinceStartup;
+            while (!SandalInFlight(true, 0.55f) && Time.realtimeSinceStartup - t0 < 8f) { if (d.State == GameState.LevelUp) d.PickOffer(0); yield return null; }
+            yield return Shot("sandal_in_flight");
+            t0 = Time.realtimeSinceStartup;
+            while (SandalInFlight(true) && Time.realtimeSinceStartup - t0 < 3f) yield return null;
+            yield return Wait(0.3f);
+            yield return Shot("sandal_landed");
+            t0 = Time.realtimeSinceStartup;
+            while (shotQ.CalculateEntityCount() < 25 && Time.realtimeSinceStartup - t0 < 12f) { if (d.State == GameState.LevelUp) d.PickOffer(0); yield return null; }
+            yield return Shot("scream_vs_shields");
+
+            // Call Mom (the reward for killing her): the clone throws sandals; Lv 2 adds the giant sandal.
+            d.DebugSetMom(2);
+            var grunt = GameDatabase.Enemy("grunt");
+            for (int i = 0; i < 6; i++) d.Ecs.SpawnEnemy(grunt, d.Ecs.PlayerPos + new float2(-8f + i, -5f), false, 40f, 0f, 0.3f);
+            t0 = Time.realtimeSinceStartup;
+            while (!SandalInFlight(false, 0.6f) && Time.realtimeSinceStartup - t0 < 6f) { if (d.State == GameState.LevelUp) d.PickOffer(0); yield return null; }
+            yield return Shot("call_mom");
+
+            d.QuitToMenu();
+            yield return Wait(0.5f);
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return Wait(1.5f);
+
             // The end screen: one HP left, and the next hit ends the run (the death check runs when damage lands).
             t0 = Time.realtimeSinceStartup;
             while (d.State != GameState.GameOver && Time.realtimeSinceStartup - t0 < 25f)

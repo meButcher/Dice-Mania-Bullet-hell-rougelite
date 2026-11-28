@@ -59,6 +59,9 @@ namespace DiceMania.ECS
                     var g = ph.Gun;
                     if (b.Enraged != 0) g.Cooldown *= 0.7f;
                     g.Timer = 0.6f; // telegraph pause between phases
+                    // The scream starts off to one side of the hero and sweeps in (readable, dodgeable).
+                    if (g.Pattern == (byte)PatternType.Stream)
+                        g.Angle = SpawnUtil.Angle(ppos - pos.ValueRO.Value) + (rng.NextFloat() < 0.5f ? 75f : -75f);
                     gun.ValueRW = g;
                 }
                 // Summon patterns: queue spawn requests for the GameDirector.
@@ -70,6 +73,18 @@ namespace DiceMania.ECS
                     {
                         s.Timer = s.Cooldown;
                         requests.Add(new SpawnRequest { Def = s.SummonDef, Pos = pos.ValueRO.Value, Count = s.Count });
+                    }
+                }
+                // Sandal: a huge sandal thrown at where the hero stands; it lands with a shockwave (hurts enemies too).
+                else if (s.Pattern == (byte)PatternType.Sandal)
+                {
+                    s.Timer -= dt;
+                    float2 bp0 = pos.ValueRO.Value;
+                    if (s.Timer <= 0f && math.distance(bp0, ppos) <= s.Range)
+                    {
+                        s.Timer = s.Cooldown;
+                        SpawnUtil.ThrowSandals(ecb, pf, s, bp0, ppos, s.Damage, s.Damage, new float4(1f, 0.55f, 0.35f, 1f));
+                        sfx.Add(new SfxEvent { Id = Sfx.Heavy });
                     }
                 }
             }
@@ -170,7 +185,8 @@ namespace DiceMania.ECS
 
                 // Shooting (enemies of the type the player copied are fooled and hold fire).
                 ref var g = ref gun.ValueRW;
-                if (g.Pattern == (byte)PatternType.None || g.Pattern == (byte)PatternType.Summon) continue;
+                if (g.Pattern == (byte)PatternType.Sandal && g.Timer < 0.45f) v.Flash = math.max(v.Flash, (0.45f - math.max(0f, g.Timer)) * 1.6f); // wind-up
+                if (g.Pattern == (byte)PatternType.None || g.Pattern == (byte)PatternType.Summon || g.Pattern == (byte)PatternType.Sandal) continue;
                 // Only from about the edge of the screen inwards, so bullets never come out of nowhere.
                 bool canFire = dist <= (e.Boss != 0 ? g.Range : math.min(g.Range, fireCap)) && e.Def != disguisedAs;
                 // Wind-up (anticipation): slow shooters brighten just before a volley so it can be read and dodged.
@@ -187,6 +203,9 @@ namespace DiceMania.ECS
                         v.SquashAmp = math.max(v.SquashAmp, 0.3f);
                         v.SquashT = 0f;
                     }
+                    if (g.Pattern == (byte)PatternType.Stream && rng.NextFloat() < 0.3f)
+                        Fx.Shockwave(ecb, pf.Particle, pos.ValueRO.Value + SpawnUtil.Dir(g.Angle) * (v.Scale.x * 0.5f + 0.4f), 0.8f, 0.3f, 2.6f,
+                            new float4(0.85f, 0.9f, 1f, 0.55f), 0.3f);
                     if (muzzleBudget-- > 0)
                         Fx.Glow(ecb, pf.Particle, pos.ValueRO.Value + dir * (v.Scale.x * 0.5f + 0.2f), 0.6f, 1f + size, new float4(bc.xyz, 0.8f), 0.07f);
                 }

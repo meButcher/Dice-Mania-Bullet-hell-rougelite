@@ -73,6 +73,7 @@ namespace DiceMania.EditorTools
             made += Prefab("Heal", sphere, opaque);
             made += Prefab("Chest", cube, opaque);
             made += Prefab("Shell", cube, opaque);
+            made += Prefab("Sandal", cube, opaque);   // the Sandal Mom's thrown sandal (a box for now)
 
             // One per enemy in the sheet (shape from its Shape column).
             GameDatabase.Load();

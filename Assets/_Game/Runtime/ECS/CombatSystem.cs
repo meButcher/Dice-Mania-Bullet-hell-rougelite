@@ -304,6 +304,23 @@ namespace DiceMania.ECS
                             Fx.Shockwave(ecb, pf.Particle, zp, 0.3f, 0.4f, zo.Radius * 1.4f, new float4(1f, 0.85f, 0.4f, 1f), 0.3f);
                             Fx.Sparkles(ecb, pf.Particle, zp, 10, 1f, new float4(1f, 0.85f, 0.4f, 1f), ref rng);
                             break;
+                        case ZoneVfx.Sandal:
+                        {
+                            float4 sc = new float4(zo.Color.xyz, 1f);
+                            Fx.Shockwave(ecb, pf.Particle, zp, 0.15f, 0.5f, zo.Radius * 1.15f, sc, 0.45f);
+                            Fx.Shockwave(ecb, pf.Particle, zp, 0.3f, 0.3f, zo.Radius * 0.6f, new float4(1f, 1f, 1f, 0.9f), 0.25f);
+                            Fx.Glow(ecb, pf.Particle, zp, 0.5f, zo.Radius * 1.2f, new float4(sc.xyz, 0.7f), 0.2f);
+                            Fx.Debris(ecb, pf.Particle, zp, 0.6f, 10, new float4(0.55f, 0.42f, 0.32f, 0.35f), 10f, 0.32f, 0.9f, ref rng);
+                            ev.ShakeRequest = math.max(ev.ShakeRequest, 0.5f);
+                            ev.HitStop = math.max(ev.HitStop, 0.05f);
+                            ev.Rumble = math.max(ev.Rumble, 0.8f);
+                            sfx.Add(new SfxEvent { Id = Sfx.Explode });
+                            float prr = zo.Radius + pr;
+                            if (zo.PlayerDamage > 0f && math.distancesq(ppos, zp) < prr * prr &&
+                                TryHurt(ref pdata, ref php, buffs, armor, zo.PlayerDamage, clock.InvulnTime, feel, ref ev, nums, sfx, ppos, zp))
+                                hurtThisFrame = true;
+                            break;
+                        }
                         case ZoneVfx.Slash:
                             Fx.Slash(ecb, pf.Particle, zp, zo.Dir, zo.Radius, new float4(zo.Color.xyz, 1f), zo.VfxFlip != 0, ref rng);
                             break;
@@ -403,7 +420,16 @@ namespace DiceMania.ECS
             zoneQ.CopyFromComponentDataArray(zVis);
 
             // ---------------- Enemy bullets ----------------
-            int eatenFx = 6;
+            // Dice shields (the orbiting dice) block bullets that touch them.
+            var shields = new NativeList<float3>(8, Allocator.Temp);
+            var shieldEnt = new NativeList<Entity>(8, Allocator.Temp);
+            foreach (var (orb, op, orad, oe) in SystemAPI.Query<RefRO<Orbiter>, RefRO<Pos>, RefRO<Radius>>().WithEntityAccess())
+            {
+                shields.Add(new float3(op.ValueRO.Value, orad.ValueRO.Value));
+                shieldEnt.Add(oe);
+            }
+            int eatenFx = 6, blockFx = 8;
+            bool blocked = false;
             foreach (var (shot, sp, e) in SystemAPI.Query<RefRO<EnemyShot>, RefRO<Pos>>().WithEntityAccess())
             {
                 if (shot.ValueRO.Life <= 0f) continue;
@@ -417,6 +443,25 @@ namespace DiceMania.ECS
                     ecb.DestroyEntity(e);
                     continue;
                 }
+                int shieldHit = -1;
+                for (int k = 0; k < shields.Length; k++)
+                {
+                    float br = shields[k].z + shot.ValueRO.Radius;
+                    if (math.distancesq(bp, shields[k].xy) < br * br) { shieldHit = k; break; }
+                }
+                if (shieldHit >= 0)
+                {
+                    if (blockFx-- > 0)
+                    {
+                        float2 outDir = SpawnUtil.SafeNormalize(bp - ppos, new float2(1f, 0f));
+                        Fx.Sparks(ecb, pf.Particle, bp, 0.7f, outDir, 100f, 4, 6f, 12f, 0.25f, new float4(1f, 1f, 1f, 1f), 0.16f, ref rng);
+                        var sv = SystemAPI.GetComponentRW<Visual>(shieldEnt[shieldHit]);
+                        sv.ValueRW.Flash = 1f;
+                    }
+                    blocked = true;
+                    ecb.DestroyEntity(e);
+                    continue;
+                }
                 float rr = shot.ValueRO.Radius + pr;
                 if (math.distancesq(bp, ppos) < rr * rr)
                 {
@@ -425,6 +470,7 @@ namespace DiceMania.ECS
                     ecb.DestroyEntity(e);
                 }
             }
+            if (blocked) sfx.Add(new SfxEvent { Id = Sfx.Hit });
 
             // ---------------- Contact damage (+ thorns, + copy body damage) ----------------
             {

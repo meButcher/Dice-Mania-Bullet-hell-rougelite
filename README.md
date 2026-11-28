@@ -24,6 +24,18 @@ tap a corner circle = roll.
 Gamepad: left stick move · A / RB roll · X / Y / B use abilities 1 / 2 / 3 · RT (+ right stick) uses / aims the ringed one · D-pad picks cards · Start pause / continue.
 Pause menu: sound, **screen shake** and **rumble** toggles.
 
+**Dev Mode** (main menu, bottom right): draft a run to playtest - hero, 1-3 dice and every face on them (click a face to change
+it), face level, start wave, boss, player level (you get the level-up picks), an extra weapon, Call Mom, God mode and free
+rolls - then START DEV RUN. SHIFT + click steps a value back. Dev runs earn no chips and set no records.
+
+**The Sandal Mom** (boss, wave 10 or Snake Eyes): throws a huge sandal at you - a ring shows where it lands and the shockwave
+hits everything in it - and screams a stream of bullets that sweeps in from the side. Kill her and you get **Call Mom**: she
+comes back as your clone every few seconds and throws sandals at the enemies; from Lv 2 a giant sandal also falls on them
+every few seconds. She is a box for now (`Models/Enemy_mom`, the sandal is `Models/Sandal`).
+
+**Dice Shields** (the weapon formerly "Orbiting Dice"): dice circle you as shields that block enemy bullets and hurt and bounce
+back enemies that run into them.
+
 ## HUD
 Laid out like the itch original: white "+" HP bar, `Wave: 01` + countdown, `Score:`, rolls in the bottom-left glass circle,
 and the 3D die bottom right with the face fan and the ability cooldown ring (screenshots from the build's `-hudshots` mode):
@@ -55,13 +67,13 @@ Juggernaut, Reaper) join from level 10 / 14 / 18 / 22 / 26 (`MinLevel` / `LevelW
 
 ## Edit visuals and UI
 - **Models:** every model is a prefab in `Assets/_Game/Resources/Models` (`Player`, `Gun`, `Clone`, `Decoy`, `Missile`,
-  `Enemy_<id>`, `EnemyBullet`, `PlayerBullet`, `Xp`, `Gold`, `Heal`, `Chest`, `Shell`, and `Shape_*` for everything else).
+  `Enemy_<id>`, `EnemyBullet`, `PlayerBullet`, `Xp`, `Gold`, `Heal`, `Chest`, `Shell`, `Sandal`, and `Shape_*` for everything else).
   Change a prefab's mesh, material or scale and the game draws it that way. New enemy in the sheet? Run
   `Dice Mania → Setup → Create Model Prefabs` (never overwrites existing prefabs).
 - **UI:** `Assets/_Game/Resources/UI/GameCanvas.prefab` - a Canvas that scales with the screen (1280x720 reference) with one
   panel per screen: `Panel_HUD` (TopLeft / TopCenter / TopRight / BottomLeft / BottomRight groups, and BottomCenter = the
   ability bar with `Ability_1..3`), `Panel_Menu` (one `Page_*`
-  per menu page), `Panel_LevelUp`, `Panel_Forge`, `Panel_Pause`, `Panel_End`, `Panel_ScreenFx`, `Panel_Floaters`, `Panel_Banner`.
+  per menu page, `Page_Dev` = Dev Mode), `Panel_LevelUp`, `Panel_Forge`, `Panel_Pause`, `Panel_End`, `Panel_ScreenFx`, `Panel_Floaters`, `Panel_Banner`.
   Move and restyle anything; the code only fills in text, colours and bars through the `UiRefs` component on the root.
   Sprites are in `Assets/_Game/Art/UI`. Nothing is built at runtime. When a new version needs new UI, `Dice Mania → Setup →
   Add Missing UI to Prefab` adds only the missing parts and keeps your edits.

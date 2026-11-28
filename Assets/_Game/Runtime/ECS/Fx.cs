@@ -283,6 +283,21 @@ namespace DiceMania.ECS
             Emit(ecb, prefab, target + offset, vel, p, v);
         }
 
+        /// <summary>A huge sandal (a flat box for now) that arcs from <paramref name="from"/> and lands on <paramref name="to"/> after <paramref name="flight"/>s.</summary>
+        public static void ThrownSandal(EntityCommandBuffer ecb, Entity prefab, float2 from, float2 to, float flight, float size, float4 color)
+        {
+            float t = math.max(0.2f, flight);
+            const float g = 15f; // a flat lob: a high arc reads as "still at the boss" from the tilted camera
+            float2 vel = (to - from) / t;
+            var p = new Particle { Life = t, MaxLife = t, BaseScale = new float3(size * 1.8f, size * 0.32f, size * 0.8f), VelY = g * t * 0.5f, Gravity = g };
+            var v = new Visual
+            {
+                Mesh = Models.Table.Sandal, Fx = VisualFx.Trail | VisualFx.Halo, Scale = p.BaseScale, Y = 1.2f, Spin = 11f, Color = color,
+                Heading = -math.atan2(vel.y, vel.x), TrailLen = 2.5f,
+            };
+            Emit(ecb, prefab, from, vel, p, v);
+        }
+
         /// <summary>One ice spike that pops out of the floor after <paramref name="delay"/>, then shatters.</summary>
         public static void IceSpike(EntityCommandBuffer ecb, Entity prefab, float2 pos, float height, float width, float delay, float life,
             float4 color, ref Random rng)

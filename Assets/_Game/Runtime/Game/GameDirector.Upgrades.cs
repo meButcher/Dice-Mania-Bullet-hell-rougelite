@@ -111,7 +111,7 @@ namespace DiceMania.Game
                 if (evolvedOwned) continue;
                 if (owned == null)
                 {
-                    if (Run.Weapons.Count >= MaxWeapons) continue;
+                    if (Run.Weapons.Count >= MaxWeapons || w.Weight <= 0) continue; // Weight 0 = a boss reward only
                     pool.Add((new Offer { Type = OfferType.NewWeapon, Weapon = w, Title = w.Name, Body = w.Description, Tag = "NEW WEAPON", Color = w.Color }, w.Weight));
                 }
                 else if (owned.Level < w.MaxLevel)
@@ -120,7 +120,7 @@ namespace DiceMania.Game
                     {
                         Type = OfferType.WeaponLevel, Weapon = w, Title = $"{w.Name} Lv {owned.Level + 1}", Body = WeaponLevelText(w, owned.Level + 1),
                         Tag = "WEAPON", Color = w.Color,
-                    }, w.Weight * 1.3f));
+                    }, (w.Weight > 0 ? w.Weight : GameDatabase.Cfg("RewardUpgradeWeight", 6f)) * 1.3f));
                 }
             }
             foreach (var p in GameDatabase.Passives)

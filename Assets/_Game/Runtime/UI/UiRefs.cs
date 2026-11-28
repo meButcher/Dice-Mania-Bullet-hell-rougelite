@@ -73,6 +73,15 @@ namespace DiceMania.Game
         public ButtonUi[] BackButtons;
         public ButtonUi ResetSave;
 
+        [Header("Dev Mode (Panel_Menu/Page_Dev)")]
+        public ButtonUi DevModeButton;
+        public GameObject PageDev;
+        public RowSlot[] DevRows;           // label + value button (click = next, SHIFT+click = previous)
+        public ButtonUi[] DevFaces;         // die d, slot s = d * 6 + s
+        public Text[] DevDieLabels;
+        public ButtonUi DevStart, DevReset, DevClearFaces;
+        public Text DevHint;
+
         [Header("Level up (Panel_LevelUp)")]
         public GameObject LevelUp;
         public Text LevelUpTitle;
