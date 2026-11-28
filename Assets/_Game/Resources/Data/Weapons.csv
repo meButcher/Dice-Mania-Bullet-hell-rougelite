@@ -5,6 +5,7 @@ cannon,Dice Cannon,Cannon,Heavy shot that explodes - damage rolls 1-6x,8,14,5,2.
 cardfan,Card Fan,CardFan,Throws a fan of cards toward enemies,8,7,2,1.1,0.05,3,0.5,18,1,0.2,0.35,0.03,1.2,0.3,#FF5E8A,,,8,1,0.1,0.08,0
 chipring,Chip Ring,ChipRing,Bursts poker chips in all directions,8,8,3,2,0.06,8,1,12,1,0.2,0.4,0.03,1.5,0.8,#5EFF9F,,,8,0,0,0.12,0
 aura,Lucky Aura,Aura,Damages enemies around you,8,5,2,0.5,0.03,0,0,0,0,0,2.4,0.25,0,0.2,#9FFF5E,,,7,0,0,0,0
+clones,Shadow Clones,Clones,"Clones of you follow and shoot - one more per level, up to 5. At max level, upgrade them into the form of enemies you have killed 100 of",5,8,3,0.9,0.05,1,1,24,0,0,0,0,1.5,0.4,#9FD8FF,,,7,0,0,0,0
 loadedbarrage,Loaded Barrage,PipShot,EVOLVED Pip Shot - piercing homing volleys,1,24,0,0.35,0,4,0,30,3,0,0.45,0,1.8,0.8,#7FFFFF,pipshot,might,0,2,0.16,0.14,1
 dicestorm,Dice Storm,Orbit,EVOLVED Orbiting Dice - a wide storm of dice,1,32,0,0,0,6,0,4.5,999,0,3.8,0,0,2,#FFE08A,orbit,area,0,0,0,0,0
 doomcannon,Doom Cannon,Cannon,EVOLVED Dice Cannon - fast huge explosions,1,40,0,1.1,0,2,0,18,0,0,4,0,3,3,#FF5A1E,cannon,cooldown,0,9,0.85,0.55,2

@@ -11,9 +11,12 @@ A fusion of Vampire Survivors, dice rolls and bullet hell — the sequel to the 
 
 ## Controls
 WASD move · weapons auto-fire · **SPACE** (or click the die, bottom right) rolls · the rolled face is your ability:
-**click to use it** at the cursor, then it recharges (ring around the die) · Morph: hold on an enemy, release · 1/2/3 pick level-up card ·
+**click to use it** at the cursor, then it recharges (ring around the die) · Morph: hold on an enemy (slow motion), release to dash into it, eat it and become it · 1/2/3 pick level-up card ·
 ESC pause · ENTER confirm · F5 (Editor) hot-reload data.
-Default die: 1 Bullet · 2 Duplicate · 3 Melee · 4 Heal · 5 Devour · 6 Refresh (refills rolls; Morph on the Mimic).
+Default die: 1 Bullet · 2 Duplicate (drop a decoy of yourself that pulls enemies in and slashes them; up to 4, then boss forms) ·
+3 Melee · 4 Heal · 5 Devour · 6 Refresh (refills rolls; Morph on the Mimic).
+Shadow Clones: a passive from level-up cards or the Forge - clones that follow and shoot, up to 5, then they can take the
+form of any enemy you have killed 100 of.
 Touch: left thumb = joystick, tap anywhere else = use the ability there, tap a corner circle = roll.
 Gamepad: left stick move · A / RB roll · RT (+ right stick) uses / aims the ability · D-pad picks cards · Start pause / continue.
 Pause menu: sound, **screen shake** and **rumble** toggles.
@@ -37,6 +40,23 @@ Research and the full mapping: [docs/04_GAME_FEEL.md](docs/04_GAME_FEEL.md). Eve
 - Build UI check: `Builds/Win/DiceMania.exe -hudshots <folder>` plays a short scripted run (roll, abilities, cooldown ring,
   Morph, two dice, death), saves HUD screenshots and quits; it uses its own save slot.
 
+## Difficulty
+Waves start slow and clean (a calm opening, few grunts with 20 HP, enemies walk in from just off screen and only shoot from
+about the screen edge) and escalate with the wave **and your level**: enemy HP / damage / speed, spawn rate and elite chance grow
+per level (`Level*Growth` in Config), and stronger types (Lancer, Warden, Hexer, Juggernaut, Reaper) join from level 8 / 12 / 15 /
+18 / 22 (`MinLevel` / `LevelWeight` in the Enemies tab).
+
+## Edit visuals and UI
+- **Models:** every model is a prefab in `Assets/_Game/Resources/Models` (`Player`, `Gun`, `Clone`, `Decoy`, `Missile`,
+  `Enemy_<id>`, `EnemyBullet`, `PlayerBullet`, `Xp`, `Gold`, `Heal`, `Chest`, `Shell`, and `Shape_*` for everything else).
+  Change a prefab's mesh, material or scale and the game draws it that way. New enemy in the sheet? Run
+  `Dice Mania → Setup → Create Model Prefabs` (never overwrites existing prefabs).
+- **UI:** `Assets/_Game/Resources/UI/GameCanvas.prefab` - a Canvas that scales with the screen (1280x720 reference) with one
+  panel per screen: `Panel_HUD` (TopLeft / TopCenter / TopRight / BottomLeft / BottomRight groups), `Panel_Menu` (one `Page_*`
+  per menu page), `Panel_LevelUp`, `Panel_Forge`, `Panel_Pause`, `Panel_End`, `Panel_ScreenFx`, `Panel_Floaters`, `Panel_Banner`.
+  Move and restyle anything; the code only fills in text, colours and bars through the `UiRefs` component on the root.
+  Sprites are in `Assets/_Game/Art/UI`. Nothing is built at runtime.
+
 ## Edit the game without code
 Every ability, upgrade, enemy, wave and stat is in the spreadsheet **[`DiceMania_Data.xlsx`](DiceMania_Data.xlsx)** (one tab per sheet;
 `Dice Mania → Data → Open Spreadsheet`). Save it with Unity open and the game data (`Assets/_Game/Resources/Data/*.csv`) updates,
@@ -55,6 +75,6 @@ live in Play mode → see [docs/03_DATA_SHEETS.md](docs/03_DATA_SHEETS.md).
 | `ECS/` | Components and Burst systems: Player, Weapon, Enemy, Motion, Combat (spatial hash) |
 | `Presentation/` | Procedural meshes, `InstancedRenderSystem` (RenderMeshInstanced, WebGL2-safe), camera, procedural SFX, `DiceView` (the 3D HUD dice) |
 | `Game/` | `GameDirector` (state machine, waves, dice, abilities + cooldowns, Morph, level-ups, Dice Forge), run state, meta save, ECS bridge |
-| `UI/` | IMGUI HUD laid out like the original (HP bar, wave timer, score, rolls corner, die corner with the cooldown ring), menus |
+| `UI/` | `GameUI` binds the authored canvas prefab through `UiRefs` (HUD laid out like the original, menus, level-up, Forge, pause, end) |
 
-Editor (`Assets/_Game/Editor`): `DataWorkbook` + `SheetIO` (the spreadsheet sync), builds, project setup.
+Editor (`Assets/_Game/Editor`): `DataWorkbook` + `SheetIO` (the spreadsheet sync), `UiPrefabBuilder` and `ModelPrefabBuilder` (create the UI / model prefabs once), builds, project setup.

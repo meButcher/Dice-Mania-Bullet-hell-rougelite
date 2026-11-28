@@ -77,7 +77,7 @@ namespace DiceMania.ECS
             {
                 var w = slots[i];
                 var kind = (WeaponKind)w.Kind;
-                if (kind == WeaponKind.Orbit || kind == WeaponKind.Aura || dead) continue;
+                if (kind == WeaponKind.Orbit || kind == WeaponKind.Aura || kind == WeaponKind.Clones || dead) continue; // clones run below
                 w.Timer -= dt;
                 if (w.Timer > 0f) { slots[i] = w; continue; }
 
@@ -166,7 +166,7 @@ namespace DiceMania.ECS
                 }
                 vibe = math.max(vibe, w.Shake);
                 if (w.Shell > 0 && shellBudget-- > 0)
-                    Fx.Shell(ecb, pf.Particle, ppos + aim * 0.35f, aim, w.Shell >= 2, feel.ShellLife, ref rng);
+                    Fx.Shell(ecb, pf.Particle, ppos + aim * 0.35f, aim, w.Shell >= 2, feel.ShellLife, w.Color, ref rng);
 
                 w.Timer = w.Cooldown;
                 slots[i] = w;
@@ -207,34 +207,52 @@ namespace DiceMania.ECS
                 pos.ValueRW.Value = ppos + new float2(c, s) * orb.ValueRO.Distance;
             }
 
-            // Twin clones orbit loosely and shoot.
+            // Shadow clones (Clones passive) follow loosely and shoot; with a form they fire that enemy's pattern.
+            int ci = 0;
             foreach (var (clone, pos, vis, e) in SystemAPI.Query<RefRW<CloneUnit>, RefRW<Pos>, RefRW<Visual>>().WithEntityAccess())
             {
                 ref var c = ref clone.ValueRW;
-                c.Life -= dt;
-                if (c.Life <= 0f)
+                if (c.Permanent == 0)
                 {
-                    SpawnUtil.Burst(ecb, pf.Particle, pos.ValueRO.Value, 8, vis.ValueRO.Color, 6f, 0.25f, 0.5f, ref rng);
-                    Fx.Shockwave(ecb, pf.Particle, pos.ValueRO.Value, 0.2f, 0.3f, 1.4f, new float4(vis.ValueRO.Color.xyz, 0.8f), 0.25f);
-                    ecb.DestroyEntity(e);
-                    continue;
+                    c.Life -= dt;
+                    if (c.Life <= 0f)
+                    {
+                        SpawnUtil.Burst(ecb, pf.Particle, pos.ValueRO.Value, 8, vis.ValueRO.Color, 6f, 0.25f, 0.5f, ref rng);
+                        Fx.Shockwave(ecb, pf.Particle, pos.ValueRO.Value, 0.2f, 0.3f, 1.4f, new float4(vis.ValueRO.Color.xyz, 0.8f), 0.25f);
+                        ecb.DestroyEntity(e);
+                        continue;
+                    }
+                    vis.ValueRW.Color.w = c.Life < 1.5f && math.frac(c.Life * 5f) < 0.5f ? 0f : 0.6f;
                 }
+                ci++;
                 c.OrbitAngle += dt * 1.2f;
                 math.sincos(c.OrbitAngle, out float s, out float co);
-                float2 target = ppos + new float2(co, s) * 2.2f;
+                float2 target = ppos + new float2(co, s) * (2.2f + 0.25f * (ci % 3));
                 pos.ValueRW.Value = math.lerp(pos.ValueRO.Value, target, math.saturate(dt * 6f));
-                vis.ValueRW.Color.w = c.Life < 1.5f && math.frac(c.Life * 5f) < 0.5f ? 0f : 0.6f;
+                if (dead) continue;
 
+                int t = Nearest(ep, eh, pos.ValueRO.Value, 20f);
+                float2 d = t >= 0 ? SpawnUtil.SafeNormalize(ep[t].Value - pos.ValueRO.Value, new float2(1, 0)) : new float2(1, 0);
+                vis.ValueRW.RotY = -math.atan2(d.y, d.x);
+                if (c.HasForm != 0)
+                {
+                    if (SpawnUtil.TickShooter(ref c.Gun, dt, t >= 0))
+                    {
+                        var tpl = new Projectile { Kind = ProjKind.Normal, Life = 1.8f, Pierce = 1, Knockback = 0.6f };
+                        SpawnUtil.FireVolley(ecb, pf, ref c.Gun, pos.ValueRO.Value, d, true, 0f, c.ShotColor, 0.32f, ref rng, tpl);
+                        vis.ValueRW.SquashAmp = 0.4f;
+                        vis.ValueRW.SquashT = 0f;
+                    }
+                    continue;
+                }
                 c.FireTimer -= dt;
                 if (c.FireTimer <= 0f)
                 {
-                    int t = Nearest(ep, eh, pos.ValueRO.Value, 20f);
                     if (t >= 0)
                     {
-                        float2 d = SpawnUtil.SafeNormalize(ep[t].Value - pos.ValueRO.Value, new float2(1, 0));
                         var p = new Projectile { Kind = ProjKind.Normal, Damage = c.Damage * stats.Might, Life = 1.5f, Pierce = 0, Knockback = 0.4f, Speed = 24f * stats.ProjSpeed };
-                        SpawnUtil.PlayerShot(ecb, pf.PlayerShot, pos.ValueRO.Value + d * 0.4f, d, p, (byte)ShapeId.Diamond, 0.32f, new float4(0.95f, 0.76f, 0.24f, 1f));
-                        Fx.Glow(ecb, pf.Particle, pos.ValueRO.Value + d * 0.5f, 0.5f, 0.6f, new float4(1f, 0.9f, 0.5f, 0.9f), 0.06f, 1.5f);
+                        SpawnUtil.PlayerShot(ecb, pf.PlayerShot, pos.ValueRO.Value + d * 0.4f, d, p, (byte)ShapeId.Diamond, 0.32f, c.ShotColor);
+                        Fx.Glow(ecb, pf.Particle, pos.ValueRO.Value + d * 0.5f, 0.5f, 0.6f, new float4(math.lerp(c.ShotColor.xyz, new float3(1f), 0.4f), 0.9f), 0.06f, 1.5f);
                         vis.ValueRW.SquashAmp = 0.4f;
                         vis.ValueRW.SquashT = 0f;
                     }

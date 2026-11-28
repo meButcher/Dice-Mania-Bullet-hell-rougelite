@@ -1,5 +1,6 @@
 using DiceMania.Data;
 using Unity.Burst;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -73,6 +74,20 @@ namespace DiceMania.ECS
                 }
             }
 
+            // ---------------- Decoys (Duplicate face): enemies near one chase and hit it instead of the hero ----------------
+            var decoyPos = new NativeList<float2>(Allocator.Temp);
+            var decoyTaunt = new NativeList<float>(Allocator.Temp);
+            var decoyEnt = new NativeList<Entity>(Allocator.Temp);
+            foreach (var (d, dp, de) in SystemAPI.Query<RefRO<Decoy>, RefRO<Pos>>().WithEntityAccess())
+            {
+                if (d.ValueRO.Hp <= 0f || d.ValueRO.Life <= 0f) continue;
+                decoyPos.Add(dp.ValueRO.Value);
+                decoyTaunt.Add(d.ValueRO.Taunt);
+                decoyEnt.Add(de);
+            }
+            var decoyDmg = new NativeArray<float>(decoyPos.Length, Allocator.Temp);
+            float fireCap = clock.EnemyFireMaxDist > 0f ? clock.EnemyFireMaxDist : 999f;
+
             // ---------------- All enemies: move + shoot ----------------
             foreach (var (enemy, pos, gun, hp, vis) in SystemAPI.Query<RefRW<Enemy>, RefRW<Pos>, RefRW<Shooter>, RefRO<Health>, RefRW<Visual>>())
             {
@@ -91,7 +106,19 @@ namespace DiceMania.ECS
                 v.Color = e.BaseColor;
 
                 float2 p = pos.ValueRO.Value;
-                float2 to = ppos - p;
+                float2 target = ppos;
+                int lure = -1;
+                if (e.Boss == 0)
+                {
+                    float best = float.MaxValue;
+                    for (int k = 0; k < decoyPos.Length; k++)
+                    {
+                        float dd = math.distancesq(decoyPos[k], p);
+                        if (dd < decoyTaunt[k] * decoyTaunt[k] && dd < best) { best = dd; lure = k; }
+                    }
+                    if (lure >= 0) target = decoyPos[lure];
+                }
+                float2 to = target - p;
                 float dist = math.length(to);
                 float2 dir = dist > 1e-4f ? to / dist : new float2(1, 0);
                 float2 desired = float2.zero;
@@ -139,11 +166,13 @@ namespace DiceMania.ECS
 
                 pos.ValueRW.Value = math.clamp(p + (desired + e.Push) * dt, -lim, lim);
                 v.RotY = -math.atan2(dir.y, dir.x);
+                if (lure >= 0 && dist < v.Scale.x * 0.5f + 0.6f) decoyDmg[lure] += e.ContactDamage * dt * 2f;
 
                 // Shooting (enemies of the type the player copied are fooled and hold fire).
                 ref var g = ref gun.ValueRW;
                 if (g.Pattern == (byte)PatternType.None || g.Pattern == (byte)PatternType.Summon) continue;
-                bool canFire = dist <= g.Range && e.Def != disguisedAs;
+                // Only from about the edge of the screen inwards, so bullets never come out of nowhere.
+                bool canFire = dist <= (e.Boss != 0 ? g.Range : math.min(g.Range, fireCap)) && e.Def != disguisedAs;
                 // Wind-up (anticipation): slow shooters brighten just before a volley so it can be read and dodged.
                 if (canFire && g.Cooldown >= 0.8f && g.BurstLeft == 0 && g.Timer < 0.3f)
                     v.Flash = math.max(v.Flash, (0.3f - math.max(0f, g.Timer)) * 1.4f);
@@ -163,6 +192,15 @@ namespace DiceMania.ECS
                 }
             }
             if (anyShot) sfx.Add(new SfxEvent { Id = Sfx.EnemyShoot });
+
+            for (int k = 0; k < decoyEnt.Length; k++)
+            {
+                if (decoyDmg[k] <= 0f) continue;
+                var d = SystemAPI.GetComponent<Decoy>(decoyEnt[k]);
+                d.Hp -= decoyDmg[k];
+                SystemAPI.SetComponent(decoyEnt[k], d);
+            }
+            decoyPos.Dispose(); decoyTaunt.Dispose(); decoyEnt.Dispose(); decoyDmg.Dispose();
         }
     }
 }

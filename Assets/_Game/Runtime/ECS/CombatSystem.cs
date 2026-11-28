@@ -72,6 +72,7 @@ namespace DiceMania.ECS
             var nums = SystemAPI.GetSingletonBuffer<DamageNumber>();
             var sfx = SystemAPI.GetSingletonBuffer<SfxEvent>();
             var requests = SystemAPI.GetSingletonBuffer<SpawnRequest>();
+            var killLog = SystemAPI.GetSingletonBuffer<KillEvent>();
             var ecb = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>().CreateCommandBuffer(state.WorldUnmanaged);
 
             var player = SystemAPI.GetSingletonEntity<PlayerTag>();
@@ -86,7 +87,7 @@ namespace DiceMania.ECS
             int numBudget = 28;
             bool hurtThisFrame = false;
             // Per-frame VFX budgets keep hordes readable and cheap.
-            int sparkBudget = 30, corpseBudget = 14, splatBudget = 10, fxBudget = 16;
+            int sparkBudget = 30, corpseBudget = 14, fxBudget = 16;
 
             // ---------------- Gather enemies & build grid ----------------
             var eEnt = enemyQ.ToEntityArray(Allocator.Temp);
@@ -502,6 +503,7 @@ namespace DiceMania.ECS
                     ev.CopyHitDef = en.Def;
                     ev.CopyHitElite = en.Elite;
                     ev.Kills++;
+                    if (killLog.Length < 256) killLog.Add(new KillEvent { Def = en.Def, Boss = en.Boss });
                     ev.Score += en.Score;
                     SpawnUtil.Pickup(ecb, pf.Pickup, ePos[j].Value, PickupKind.Xp, en.Xp, ref rng);
                     SpawnUtil.Burst(ecb, pf.Particle, ePos[j].Value, 16, en.BaseColor, 9f, 0.35f, 0.7f, ref rng);
@@ -539,12 +541,12 @@ namespace DiceMania.ECS
                     {
                         killed = true;
                         ev.Kills++;
+                        if (killLog.Length < 256) killLog.Add(new KillEvent { Def = en.Def, Boss = en.Boss });
                         ev.Score += en.Score;
                         float2 dp = ePos[j].Value;
                         float kl = math.length(knock[j]);
                         float2 kd = kl > 1e-3f ? knock[j] / kl : SpawnUtil.SafeNormalize(dp - ppos, new float2(1f, 0f));
                         float4 col = en.BaseColor;
-                        var splatCol = new float4(col.xyz * 0.42f, 0.2f);
                         if (en.Boss != 0)
                         {
                             ev.BossKills++;
@@ -558,8 +560,6 @@ namespace DiceMania.ECS
                             Fx.Shockwave(ecb, pf.Particle, dp, 0.2f, 1f, 16f, new float4(col.xyz, 1f), 0.8f);
                             Fx.Sparks(ecb, pf.Particle, dp, 1f, kd, 360f, 30, 10f, 26f, 0.8f, new float4(col.xyz, 1f), 0.7f, ref rng);
                             SpawnUtil.Burst(ecb, pf.Particle, dp, 50, col, 16f, 0.7f, 1.4f, ref rng);
-                            Fx.Splat(ecb, pf.Particle, dp, vi.Scale.x * 2.2f, splatCol, feel.SplatLife * 2f, ref rng);
-                            Fx.Droplets(ecb, pf.Particle, dp, kd, 16, new float4(col.xyz * 0.6f, 0.25f), feel.SplatLife * 1.5f, ref rng);
                             ev.HitStop = math.max(ev.HitStop, feel.HitStopBoss);
                             ev.HitStopForce = 1;
                             ev.ScreenFlash = 1f;
@@ -584,11 +584,6 @@ namespace DiceMania.ECS
                                 Fx.Corpse(ecb, pf.Particle, dp, vi, kd, throwSpeed, feel.CorpseFreeze * (elite ? 1.7f : 1f), ref rng);
                             }
                             else SpawnUtil.Burst(ecb, pf.Particle, dp, elite ? 18 : 6, col, 7f, 0.22f * vi.Scale.x, 0.45f, ref rng);
-                            if (splatBudget-- > 0)
-                            {
-                                Fx.Splat(ecb, pf.Particle, dp + kd * 0.6f, vi.Scale.x * rng.NextFloat(1.1f, 1.7f), splatCol, feel.SplatLife, ref rng);
-                                Fx.Droplets(ecb, pf.Particle, dp, kd, elite ? 7 : 3, new float4(col.xyz * 0.6f, 0.25f), feel.SplatLife * 0.7f, ref rng);
-                            }
                             if (sparkBudget > 0)
                             {
                                 sparkBudget -= 4;

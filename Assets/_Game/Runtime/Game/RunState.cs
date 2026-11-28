@@ -49,6 +49,7 @@ namespace DiceMania.Game
         public int Gold, Level = 1, Score, Kills, Wave, RollsLeft, BonusRolls, CopyCharges, CopyLevel = 1, RevivalsLeft, BossesKilled;
         public float Xp, XpToNext, RunTime, RollRechargeTimer, DamageTaken;
         public bool Endless;
+        public int CloneForm = -1;   // Shadow Clones wear this enemy's form (index into GameDatabase.Enemies), -1 = your own
 
         readonly float[] bonus = new float[(int)StatType.Count];
         public Dictionary<string, int> MetaLevels = new Dictionary<string, int>();

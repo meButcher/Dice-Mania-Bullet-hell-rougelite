@@ -26,6 +26,21 @@ namespace DiceMania.Tests
         }
 
         [Test]
+        public void DifficultyStartsSlowAndEscalatesWithLevel()
+        {
+            var w1 = GameDatabase.WaveFor(1);
+            Assert.LessOrEqual(w1.SpawnRateStart, 0.6f, "wave 1 starts slow");
+            Assert.LessOrEqual(w1.MaxAlive, 20);
+            Assert.AreEqual(0, w1.EventCount, "no spawn events in wave 1");
+            foreach (var w in GameDatabase.Waves) Assert.AreNotEqual("ring", w.EventShape, $"wave {w.Wave}: no ring spawns around the hero");
+            Assert.AreEqual(20f, GameDatabase.Enemy("grunt").HP, "first-wave enemies start at 20 HP");
+            var lateOnes = GameDatabase.Enemies.FindAll(e => !e.IsBoss && e.LevelWeight > 0f && e.MinLevel >= 8);
+            Assert.GreaterOrEqual(lateOnes.Count, 3, "stronger enemy types join as the player levels up");
+            Assert.Greater(GameDatabase.Cfg("LevelHpGrowth", 0f), 0f);
+            Assert.Greater(GameDatabase.Cfg("EnemyFireMaxDistance", 0f), 0f);
+        }
+
+        [Test]
         public void WeightedRollRespectsWeights()
         {
             var die = Die.FromIds(new[] { "bolt", "copy", "mend", "twin", "devour", "reroll" });

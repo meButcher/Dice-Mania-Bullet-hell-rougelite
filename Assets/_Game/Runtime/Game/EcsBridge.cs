@@ -1,5 +1,6 @@
 using DiceMania.Data;
 using DiceMania.ECS;
+using DiceMania.Presentation;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -18,7 +19,7 @@ namespace DiceMania.Game
         public Entity Player { get; private set; }
         public Prefabs Prefabs { get; private set; }
 
-        EntityQuery enemyQ, gameplayQ, enemyShotQ, decorQ, orbiterQ, auraQ, pickupQ;
+        EntityQuery enemyQ, cloneQ, decoyQ, gameplayQ, enemyShotQ, decorQ, orbiterQ, auraQ, pickupQ;
 
         public bool Ready => World.DefaultGameObjectInjectionWorld != null && Singleton != Entity.Null;
 
@@ -29,6 +30,7 @@ namespace DiceMania.Game
             em.AddBuffer<DamageNumber>(Singleton);
             em.AddBuffer<SpawnRequest>(Singleton);
             em.AddBuffer<SfxEvent>(Singleton);
+            em.AddBuffer<KillEvent>(Singleton);
             em.SetName(Singleton, "DiceManiaSingleton");
 
             var pf = new Prefabs
@@ -41,11 +43,14 @@ namespace DiceMania.Game
                 Enemy = MakePrefab(typeof(Pos), typeof(Radius), typeof(Visual), typeof(Health), typeof(Enemy), typeof(Shooter)),
                 Orbiter = MakePrefab(typeof(Pos), typeof(Radius), typeof(Visual), typeof(Projectile), typeof(Orbiter)),
                 Clone = MakePrefab(typeof(Pos), typeof(Visual), typeof(CloneUnit)),
+                Decoy = MakePrefab(typeof(Pos), typeof(Visual), typeof(Decoy)),
             };
             Prefabs = pf;
             em.SetComponentData(Singleton, pf);
 
             enemyQ = em.CreateEntityQuery(ComponentType.ReadOnly<Enemy>(), ComponentType.ReadOnly<Pos>(), ComponentType.ReadOnly<Health>());
+            cloneQ = em.CreateEntityQuery(ComponentType.ReadOnly<CloneUnit>());
+            decoyQ = em.CreateEntityQuery(ComponentType.ReadOnly<Decoy>(), ComponentType.ReadOnly<Pos>());
             enemyShotQ = em.CreateEntityQuery(ComponentType.ReadOnly<EnemyShot>());
             decorQ = em.CreateEntityQuery(ComponentType.ReadOnly<Decor>());
             orbiterQ = em.CreateEntityQuery(ComponentType.ReadOnly<Orbiter>());
@@ -56,7 +61,7 @@ namespace DiceMania.Game
                 Any = new ComponentType[]
                 {
                     typeof(Enemy), typeof(Projectile), typeof(EnemyShot), typeof(Pickup), typeof(Particle),
-                    typeof(DamageZone), typeof(CloneUnit), typeof(PlayerTag), typeof(PlayerGun),
+                    typeof(DamageZone), typeof(CloneUnit), typeof(Decoy), typeof(PlayerTag), typeof(PlayerGun),
                 },
             });
         }
@@ -84,6 +89,7 @@ namespace DiceMania.Game
             c.ChestGold = GameDatabase.Cfg("ChestGold", 20);
             c.MagnetSpeed = GameDatabase.Cfg("MagnetSpeed", 24);
             c.InvulnTime = GameDatabase.Cfg("PlayerInvulnTime", 0.6f);
+            c.EnemyFireMaxDist = GameDatabase.Cfg("EnemyFireMaxDistance", 17);
             Set(c);
 
             Set(new Feel
@@ -121,9 +127,10 @@ namespace DiceMania.Game
             var col = new float4(ch.Color.r, ch.Color.g, ch.Color.b, 0.5f);
             em.SetComponentData(Player, new Pos { Value = float2.zero });
             em.SetComponentData(Player, new Radius { Value = r });
-            em.SetComponentData(Player, new Visual { Mesh = (byte)ShapeId.Sphere, Scale = new float3(r * 2), Y = r, Color = col });
+            byte hero = RenderAssets.ModelId("Player", ShapeId.Sphere);
+            em.SetComponentData(Player, new Visual { Mesh = hero, Scale = new float3(r * 2), Y = r, Color = col });
             em.SetComponentData(Player, new Health { Value = maxHp, Max = maxHp });
-            em.SetComponentData(Player, new PlayerData { Speed = ch.MoveSpeed, AimDir = new float2(1, 0), BaseColor = col });
+            em.SetComponentData(Player, new PlayerData { Speed = ch.MoveSpeed, AimDir = new float2(1, 0), BaseColor = col, HeroMesh = hero });
 
             // The little gun that kicks back and flashes on every shot.
             var gun = em.CreateEntity(typeof(Pos), typeof(Visual), typeof(PlayerGun));
@@ -132,7 +139,7 @@ namespace DiceMania.Game
             em.SetComponentData(gun, new PlayerGun { Dir = new float2(1, 0) });
             em.SetComponentData(gun, new Visual
             {
-                Mesh = (byte)ShapeId.Cube, Scale = new float3(0.5f, 0.2f, 0.2f), Y = 0.55f, Color = new float4(0.85f, 0.92f, 1f, 0.35f),
+                Mesh = RenderAssets.ModelId("Gun", ShapeId.Cube), Scale = new float3(0.5f, 0.2f, 0.2f), Y = 0.55f, Color = new float4(0.85f, 0.92f, 1f, 0.35f),
             });
         }
 
@@ -220,7 +227,7 @@ namespace DiceMania.Game
             em.SetComponentData(e, new Pos { Value = pos });
             em.SetComponentData(e, new Radius { Value = size * 0.5f });
             em.SetComponentData(e, new Health { Value = hp, Max = hp });
-            em.SetComponentData(e, new Visual { Mesh = (byte)def.Shape, Scale = new float3(size), Y = size * 0.5f, Color = col });
+            em.SetComponentData(e, new Visual { Mesh = EnemyModel(def), Scale = new float3(size), Y = size * 0.5f, Color = col });
             em.SetComponentData(e, new Enemy
             {
                 Def = def.Index, Behaviour = (byte)def.Behaviour, Speed = def.Speed * speedMult,
@@ -244,6 +251,10 @@ namespace DiceMania.Game
             }
             return e;
         }
+
+        /// <summary>The enemy's model: Models/&lt;Model column&gt; or Models/Enemy_&lt;id&gt;, falling back to its Shape.</summary>
+        public static byte EnemyModel(EnemyDef def) =>
+            RenderAssets.ModelId(string.IsNullOrEmpty(def.Model) ? "Enemy_" + def.Id : def.Model, def.Shape);
 
         public static Shooter MakeShooter(EnemyDef def, PatternDef p, float dmgMult)
         {
@@ -317,6 +328,7 @@ namespace DiceMania.Game
             Em.GetBuffer<DamageNumber>(Singleton).Clear();
             Em.GetBuffer<SpawnRequest>(Singleton).Clear();
             Em.GetBuffer<SfxEvent>(Singleton).Clear();
+            Em.GetBuffer<KillEvent>(Singleton).Clear();
             Set(new GameEvents());
             Set(new Buffs());
         }
@@ -504,6 +516,9 @@ namespace DiceMania.Game
         }
 
         public Entity SpawnPlayerShot(float2 pos, float2 dir, Projectile p, ShapeId mesh, float size, float4 color, bool halo = false)
+            => SpawnPlayerShot(pos, dir, p, (byte)mesh, size, color, halo);
+
+        public Entity SpawnPlayerShot(float2 pos, float2 dir, Projectile p, byte mesh, float size, float4 color, bool halo = false)
         {
             var e = Em.Instantiate(Prefabs.PlayerShot);
             float heading = -math.atan2(dir.y, dir.x);
@@ -519,12 +534,153 @@ namespace DiceMania.Game
             return e;
         }
 
-        public void SpawnClone(float2 pos, float life, float damage, float cooldown, float4 color, float angle)
+        // ------------------------------------------------------------------ shadow clones (Clones passive)
+
+        public int CloneCount => cloneQ.CalculateEntityCount();
+
+        /// <summary>
+        /// Makes exactly <paramref name="count"/> permanent shadow clones exist, all with the given stats and form
+        /// (formDef &lt; 0 = a copy of the hero firing the default shot).
+        /// </summary>
+        public void SyncClones(int count, float damage, float cooldown, float4 heroColor, int formDef, float formDamage)
         {
-            var e = Em.Instantiate(Prefabs.Clone);
-            Em.SetComponentData(e, new Pos { Value = pos });
-            Em.SetComponentData(e, new CloneUnit { Life = life, FireCooldown = cooldown, Damage = damage, OrbitAngle = angle, FireTimer = 0.2f });
-            Em.SetComponentData(e, new Visual { Mesh = (byte)ShapeId.Sphere, Scale = new float3(0.75f), Y = 0.4f, Color = color, SquashAmp = 1f });
+            var em = Em;
+            using (var ents = cloneQ.ToEntityArray(Allocator.Temp))
+            {
+                for (int i = count; i < ents.Length; i++) em.DestroyEntity(ents[i]);
+                EnemyDef form = formDef >= 0 && formDef < GameDatabase.Enemies.Count ? GameDatabase.Enemies[formDef] : null;
+                for (int i = 0; i < count; i++)
+                {
+                    Entity e;
+                    bool fresh = i >= ents.Length;
+                    if (fresh)
+                    {
+                        e = em.Instantiate(Prefabs.Clone);
+                        em.SetComponentData(e, new Pos { Value = PlayerPos });
+                    }
+                    else e = ents[i];
+                    var cu = fresh ? new CloneUnit { FireTimer = 0.3f + 0.15f * i, OrbitAngle = i * math.PI * 2f / math.max(1, count) } : em.GetComponentData<CloneUnit>(e);
+                    cu.Permanent = 1;
+                    cu.Life = 1f;
+                    cu.Damage = damage;
+                    cu.FireCooldown = cooldown;
+                    cu.ShotColor = form != null ? new float4(form.Color.r, form.Color.g, form.Color.b, 0.9f) : new float4(0.62f, 0.85f, 1f, 0.9f);
+                    if (form != null)
+                    {
+                        float keepTimer = cu.HasForm != 0 ? cu.Gun.Timer : 0.4f + 0.2f * i;
+                        cu.Gun = MakeShooter(form, form.CopyPattern ?? form.Pattern, 1f);
+                        cu.Gun.Damage = math.max(1f, form.BulletDamage) * form.CopyDamageMult * formDamage;
+                        cu.Gun.BulletSpeed = math.max(12f, form.BulletSpeed * 1.4f);
+                        cu.Gun.Range = 999f;
+                        cu.Gun.Timer = keepTimer;
+                        if (cu.Gun.Pattern == (byte)PatternType.Summon || cu.Gun.Pattern == (byte)PatternType.None)
+                        {
+                            // Melee-only enemies (rushers, swarmers...) fire a quick aimed shot instead.
+                            cu.Gun.Pattern = (byte)PatternType.Aimed; cu.Gun.Count = 1; cu.Gun.Cooldown = cooldown; cu.Gun.BulletSpeed = 22f;
+                            cu.Gun.Damage = damage * 1.5f;
+                        }
+                        cu.HasForm = 1;
+                    }
+                    else cu.HasForm = 0;
+                    em.SetComponentData(e, cu);
+                    float size = form != null ? math.clamp(form.Size, 0.7f, 1.6f) * 0.8f : 0.75f;
+                    var v = fresh ? new Visual { SquashAmp = 1f } : em.GetComponentData<Visual>(e);
+                    v.Mesh = form != null ? EnemyModel(form) : RenderAssets.ModelId("Clone", ShapeId.Sphere);
+                    v.Scale = new float3(size);
+                    v.Y = size * 0.5f;
+                    v.Color = form != null ? new float4(form.Color.r, form.Color.g, form.Color.b, 0.55f) : new float4(heroColor.xyz, 0.6f);
+                    if (fresh) v.Flash = 1f;
+                    em.SetComponentData(e, v);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ decoys (Duplicate face)
+
+        public int DecoyCount => decoyQ.CalculateEntityCount();
+
+        /// <summary>Drops a decoy at <paramref name="pos"/>. Over <paramref name="maxCount"/>, the oldest one pops.</summary>
+        public void SpawnDecoy(float2 pos, Decoy d, byte mesh, float size, int maxCount)
+        {
+            var em = Em;
+            using (var ents = decoyQ.ToEntityArray(Allocator.Temp))
+            {
+                int over = ents.Length + 1 - math.max(1, maxCount);
+                for (int k = 0; k < ents.Length && over > 0; k++)
+                {
+                    // Oldest = least life left.
+                    int oldest = -1;
+                    float least = float.MaxValue;
+                    for (int i = 0; i < ents.Length; i++)
+                    {
+                        if (!em.Exists(ents[i])) continue;
+                        var di = em.GetComponentData<Decoy>(ents[i]);
+                        if (di.Life > 0f && di.Life < least) { least = di.Life; oldest = i; }
+                    }
+                    if (oldest < 0) break;
+                    var od = em.GetComponentData<Decoy>(ents[oldest]);
+                    od.Life = 0f; // the DecoySystem pops it next frame
+                    em.SetComponentData(ents[oldest], od);
+                    over--;
+                }
+            }
+            var e = em.Instantiate(Prefabs.Decoy);
+            em.SetComponentData(e, new Pos { Value = pos });
+            em.SetComponentData(e, d);
+            em.SetComponentData(e, new Visual { Mesh = mesh, Scale = new float3(size), Y = size * 0.5f, Color = d.Color, Flash = 1f, SquashAmp = 1f });
+        }
+
+        public NativeArray<Pos> DecoyPositions(Allocator a) => decoyQ.ToComponentDataArray<Pos>(a);
+
+        // ------------------------------------------------------------------ morph dash
+
+        public void StartDash(float2 target, float speed, float maxTime)
+        {
+            var pd = Em.GetComponentData<PlayerData>(Player);
+            pd.DashTarget = target;
+            pd.DashSpeed = speed;
+            pd.DashTime = maxTime;
+            Em.SetComponentData(Player, pd);
+        }
+
+        public void SetDashTarget(float2 target)
+        {
+            var pd = Em.GetComponentData<PlayerData>(Player);
+            pd.DashTarget = target;
+            Em.SetComponentData(Player, pd);
+        }
+
+        public void EndDash()
+        {
+            if (Player == Entity.Null) return;
+            var pd = Em.GetComponentData<PlayerData>(Player);
+            pd.DashTime = 0f;
+            Em.SetComponentData(Player, pd);
+        }
+
+        public bool Dashing => Player != Entity.Null && Em.GetComponentData<PlayerData>(Player).DashTime > 0f;
+
+        /// <summary>
+        /// The morph's bite: the enemy vanishes into the hero (no corpse), dropping its XP. Returns its def index, or -1.
+        /// </summary>
+        public int ConsumeEnemy(Entity target, out int xp, out int score)
+        {
+            xp = 0; score = 0;
+            var em = Em;
+            if (target == Entity.Null || !em.Exists(target) || !em.HasComponent<Enemy>(target)) return -1;
+            var en = em.GetComponentData<Enemy>(target);
+            float2 p = em.GetComponentData<Pos>(target).Value;
+            float4 col = en.BaseColor;
+            xp = en.Xp;
+            score = en.Score;
+            em.DestroyEntity(target);
+            Fx((EntityCommandBuffer ecb, Entity pf, ref Unity.Mathematics.Random r) =>
+            {
+                ECS.Fx.Converge(ecb, pf, p, 3f, 18, 0.2f, new float4(col.xyz, 1f), ref r);
+                ECS.Fx.Glow(ecb, pf, p, 0.8f, 5f, new float4(1f, 1f, 1f, 1f), 0.2f);
+                ECS.Fx.Shockwave(ecb, pf, p, 0.2f, 0.5f, 4f, new float4(1f, 0.35f, 0.5f, 1f), 0.35f);
+            });
+            return en.Def;
         }
 
         // ------------------------------------------------------------------ managed access to the Fx library

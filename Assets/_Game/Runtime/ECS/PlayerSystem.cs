@@ -46,6 +46,33 @@ namespace DiceMania.ECS
                     continue;
                 }
 
+                float heroSize = clock.PlayerRadius * 2f;
+
+                // Morph dash: a white streak straight into the locked target (the GameDirector keeps DashTarget on it).
+                if (pd.ValueRO.DashTime > 0f)
+                {
+                    ref var dpd = ref pd.ValueRW;
+                    float2 to = dpd.DashTarget - pos.ValueRO.Value;
+                    float dl = math.length(to);
+                    float step = dpd.DashSpeed * dt;
+                    float2 ddir = dl > 1e-4f ? to / dl : dpd.AimDir;
+                    pos.ValueRW.Value = dl <= step ? dpd.DashTarget : pos.ValueRO.Value + ddir * step;
+                    dpd.DashTime = math.max(0f, dpd.DashTime - dt);
+                    dpd.InvulnTimer = math.max(dpd.InvulnTimer, 0.35f);
+                    dpd.Recoil = float2.zero;
+                    ref var dv = ref vis.ValueRW;
+                    float heading = -math.atan2(ddir.y, ddir.x);
+                    dv.Mesh = copied ? c.Mesh : dpd.HeroMesh;
+                    dv.Scale = new float3(heroSize * 1.45f, heroSize * 0.75f, heroSize * 0.75f); // stretched along the dash
+                    dv.RotY = heading;
+                    dv.Heading = heading;
+                    dv.Fx = VisualFx.Trail;
+                    dv.TrailLen = 3.2f;
+                    dv.Color = new float4(1f, 1f, 1f, 1f);
+                    dv.Flash = 1f;
+                    continue;
+                }
+
                 float speed = pd.ValueRO.Speed * (copied ? c.SpeedMult : 1f);
                 float2 move = pd.ValueRO.MoveInput;
                 float ml = math.length(move);
@@ -63,16 +90,47 @@ namespace DiceMania.ECS
                     hp.ValueRW.Value = math.min(hp.ValueRO.Max, hp.ValueRO.Value + stats.Regen * dt);
 
                 ref var v = ref vis.ValueRW;
+                v.Fx = 0;
                 if (copied)
                 {
                     c.Time = math.max(0f, c.Time - dt);
-                    v.Mesh = c.Mesh;
-                    v.Scale = new float3(c.Size);
-                    v.Y = c.Size * 0.5f;
-                    // Blink during the last 2 seconds as a warning.
-                    bool blink = c.Time < 2f && math.frac(c.Time * 4f) < 0.5f;
-                    v.Color = blink ? pd.ValueRO.BaseColor : c.Color;
-                    v.Spin = c.Mesh == (byte)ShapeId.Cube ? 1.5f : 0f;
+                    const float squeeze = 0.1f, grow = 0.3f;
+                    float mt = c.MorphT;
+                    c.MorphT += dt;
+                    if (mt < squeeze)
+                    {
+                        // Squeeze: the hero collapses into a ball of white light...
+                        float k = mt / squeeze;
+                        v.Mesh = pd.ValueRO.HeroMesh;
+                        v.Scale = new float3(heroSize * math.lerp(1f, 0.3f, k));
+                        v.Y = clock.PlayerRadius;
+                        v.Color = new float4(1f, 1f, 1f, 1f);
+                        v.Flash = 1f;
+                        v.Spin = 0f;
+                    }
+                    else if (mt < squeeze + grow)
+                    {
+                        // ...and grows out of it in the enemy's shape, overshooting a little, the white fading into its colour.
+                        float k = (mt - squeeze) / grow;
+                        float back = 1f + 2.2f * math.pow(k - 1f, 3f) + 1.2f * math.pow(k - 1f, 2f); // ease-out-back
+                        float sz = math.lerp(heroSize * 0.3f, c.Size, back);
+                        v.Mesh = c.Mesh;
+                        v.Scale = new float3(math.max(0.05f, sz));
+                        v.Y = math.max(0.05f, sz) * 0.5f;
+                        v.Color = math.lerp(new float4(1f, 1f, 1f, 1f), c.Color, k);
+                        v.Flash = 1f - k;
+                        v.Spin = 8f * (1f - k);
+                    }
+                    else
+                    {
+                        v.Mesh = c.Mesh;
+                        v.Scale = new float3(c.Size);
+                        v.Y = c.Size * 0.5f;
+                        // Blink during the last 2 seconds as a warning.
+                        bool blink = c.Time < 2f && math.frac(c.Time * 4f) < 0.5f;
+                        v.Color = blink ? pd.ValueRO.BaseColor : c.Color;
+                        v.Spin = c.Mesh == (byte)ShapeId.Cube ? 1.5f : 0f;
+                    }
 
                     if (c.Gun.Pattern != (byte)PatternType.None)
                     {
@@ -91,8 +149,8 @@ namespace DiceMania.ECS
                 }
                 else
                 {
-                    v.Mesh = (byte)ShapeId.Sphere;
-                    v.Scale = new float3(clock.PlayerRadius * 2f);
+                    v.Mesh = pd.ValueRO.HeroMesh;
+                    v.Scale = new float3(heroSize);
                     v.Y = clock.PlayerRadius;
                     v.Spin = 0f;
                     bool invuln = pd.ValueRO.InvulnTimer > 0f || buffs.Invuln > 0f;

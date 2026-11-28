@@ -148,7 +148,7 @@ namespace DiceMania.Game
                 {
                     Kind = ProjKind.Normal, Damage = dmg, Life = 1.4f, Pierce = jackpot ? 3 : 1, Knockback = 1.4f,
                     Speed = 32f * Run.ProjectileSpeed, Homing = 1, TurnRate = 2.5f,
-                }, ShapeId.Diamond, 0.5f, MissileColor, halo: true);
+                }, RenderAssets.ModelId("Missile", ShapeId.Diamond), 0.5f, MissileColor, halo: true);
                 Ecs.SetShotScale(e, new float3(0.95f, 0.36f, 0.36f));
             }
             float recoil = GameDatabase.Cfg("Recoil", 1f), kick = GameDatabase.Cfg("CameraKick", 1f);
@@ -161,7 +161,7 @@ namespace DiceMania.Game
             Ecs.Fx((Unity.Entities.EntityCommandBuffer ecb, Unity.Entities.Entity pf, ref Unity.Mathematics.Random r) =>
             {
                 Fx.Muzzle(ecb, pf, pp + dir * 0.85f, dir, 1.7f, MissileColor, ref r);
-                Fx.Shell(ecb, pf, pp + dir * 0.3f, dir, true, shellLife, ref r);
+                Fx.Shell(ecb, pf, pp + dir * 0.3f, dir, true, shellLife, MissileColor, ref r);
             });
             Audio.Play(SfxPlayer.Id.Shoot, 0.02f, 0.9f, 0.8f);
             Audio.Play(SfxPlayer.Id.Heavy, 0.05f, 0.45f, 1.3f);

@@ -2,7 +2,9 @@
     "name": "DiceMania.Editor",
     "rootNamespace": "DiceMania.EditorTools",
     "references": [
-        "DiceMania.Runtime"
+        "DiceMania.Runtime",
+        "UnityEngine.UI",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [
         "Editor"

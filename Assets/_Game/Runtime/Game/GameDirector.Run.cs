@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using DiceMania.Data;
 using DiceMania.ECS;
 using DiceMania.Presentation;
@@ -88,7 +89,7 @@ namespace DiceMania.Game
                 {
                     float2 pp = Ecs.PlayerPos;
                     float2 bp = math.clamp(pp + new float2(0, 14f), -GameDatabase.Cfg("ArenaHalfSize", 55) + 6, GameDatabase.Cfg("ArenaHalfSize", 55) - 6);
-                    Ecs.SpawnEnemy(bd, bp, false, waveHpMult, waveDmgMult, 1f);
+                    Ecs.SpawnEnemy(bd, bp, false, waveHpMult * LevelHpMult, waveDmgMult * LevelDmgMult, 1f);
                     BossAlive = true;
                     bossesAliveCount = 1;
                     ShowBanner("BOSS: " + bd.Name.ToUpper(), new Color(1f, 0.3f, 0.6f), 3f);
@@ -126,24 +127,26 @@ namespace DiceMania.Game
                 if (WaveTimeLeft <= 0f) { WaveCleared(); return; }
             }
 
-            // Steady spawning.
+            // Steady spawning: a calm start, then it climbs with the wave and with your level.
+            bool grace = Run.Wave == 1 && WaveElapsed < GameDatabase.Cfg("FirstWaveGrace", 5);
+            int lv = Mathf.Max(0, Run.Level - 1);
             float progress = wd.Duration > 0f ? Mathf.Clamp01(WaveElapsed / wd.Duration) : Mathf.Clamp01(WaveElapsed / 90f);
-            float rate = Mathf.Lerp(wd.SpawnRateStart, wd.SpawnRateEnd, progress);
-            spawnAcc += rate * dt;
+            float rate = Mathf.Lerp(wd.SpawnRateStart, wd.SpawnRateEnd, progress) * (1f + GameDatabase.Cfg("LevelSpawnGrowth", 0.03f) * lv);
+            if (!grace) spawnAcc += rate * dt;
             int alive = Ecs.EnemyCount;
-            int cap = Mathf.Min(wd.MaxAlive, maxEnemies);
+            int cap = Mathf.Min(Mathf.RoundToInt(wd.MaxAlive * (1f + GameDatabase.Cfg("LevelMaxAliveGrowth", 0.025f) * lv)), maxEnemies);
+            float eliteChance = wd.EliteChance + (Run.Wave > 1 ? GameDatabase.Cfg("LevelEliteGrowth", 0.004f) * lv : 0f);
             while (spawnAcc >= 1f)
             {
                 spawnAcc -= 1f;
                 if (alive >= cap || wd.Mix.Count == 0) { spawnAcc = 0f; break; }
                 var def = PickFromMix(wd);
                 if (def == null) break;
-                bool elite = UnityEngine.Random.value < wd.EliteChance;
-                Ecs.SpawnEnemy(def, SpawnPoint(), elite, waveHpMult, waveDmgMult, waveSpeedMult);
+                SpawnScaled(def, SpawnPoint(), UnityEngine.Random.value < eliteChance);
                 alive++;
             }
 
-            // Spawn events (rings / packs).
+            // Spawn events: a pack that walks in together from off screen.
             if (wd.EventEvery > 0f && wd.EventCount > 0)
             {
                 eventTimer -= dt;
@@ -168,56 +171,95 @@ namespace DiceMania.Game
             }
         }
 
+        // ---- Escalation with the player's level (Config: Level*Growth) ----
+        float LevelHpMult => Mathf.Pow(1f + GameDatabase.Cfg("LevelHpGrowth", 0.055f), Mathf.Max(0, Run.Level - 1));
+        float LevelDmgMult => Mathf.Pow(1f + GameDatabase.Cfg("LevelDamageGrowth", 0.02f), Mathf.Max(0, Run.Level - 1));
+        float LevelSpeedMult => Mathf.Min(1.3f, 1f + GameDatabase.Cfg("LevelSpeedGrowth", 0.006f) * Mathf.Max(0, Run.Level - 1));
+
+        /// <summary>Every regular spawn goes through here: wave multipliers x level multipliers.</summary>
+        Unity.Entities.Entity SpawnScaled(EnemyDef def, float2 pos, bool elite) =>
+            Ecs.SpawnEnemy(def, pos, elite, waveHpMult * LevelHpMult, waveDmgMult * LevelDmgMult, waveSpeedMult * LevelSpeedMult);
+
+        readonly List<(EnemyDef def, float w)> mixScratch = new List<(EnemyDef, float)>();
+
+        /// <summary>The wave's mix plus every enemy your level has unlocked (Enemies: MinLevel / LevelWeight).</summary>
         EnemyDef PickFromMix(WaveDef wd)
         {
+            mixScratch.Clear();
             float total = 0f;
-            foreach (var m in wd.Mix) total += m.weight;
-            float r = UnityEngine.Random.value * total;
             foreach (var m in wd.Mix)
             {
-                r -= m.weight;
-                if (r <= 0f) return GameDatabase.Enemy(m.id);
+                var d = GameDatabase.Enemy(m.id);
+                if (d == null || m.weight <= 0f) continue;
+                mixScratch.Add((d, m.weight));
+                total += m.weight;
             }
-            return GameDatabase.Enemy(wd.Mix[wd.Mix.Count - 1].id);
+            float growth = GameDatabase.Cfg("LevelEnemyWeightGrowth", 0.12f);
+            foreach (var d in GameDatabase.Enemies)
+            {
+                if (d.IsBoss || d.LevelWeight <= 0f || Run.Level < d.MinLevel) continue;
+                float w = d.LevelWeight * (1f + growth * (Run.Level - d.MinLevel));
+                mixScratch.Add((d, w));
+                total += w;
+            }
+            if (mixScratch.Count == 0) return null;
+            float r = UnityEngine.Random.value * total;
+            foreach (var e in mixScratch) { r -= e.w; if (r <= 0f) return e.def; }
+            return mixScratch[mixScratch.Count - 1].def;
         }
 
+        static readonly Vector2[] screenCorners = new Vector2[4];
+
+        /// <summary>A point just beyond the edge of the screen (inside the arena): enemies always walk in from off screen.</summary>
         float2 SpawnPoint()
         {
             float half = GameDatabase.Cfg("ArenaHalfSize", 55) - 2f;
-            float rmin = GameDatabase.Cfg("SpawnRadiusMin", 19), rmax = GameDatabase.Cfg("SpawnRadiusMax", 25);
             float2 pp = Ecs.PlayerPos;
-            for (int tries = 0; tries < 8; tries++)
+            if (Rig == null || Rig.Cam == null)
             {
-                float a = UnityEngine.Random.value * Mathf.PI * 2f;
-                float r = UnityEngine.Random.Range(rmin, rmax);
-                float2 p = pp + new float2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-                if (math.all(math.abs(p) < half)) return p;
+                float ang = UnityEngine.Random.value * Mathf.PI * 2f;
+                return math.clamp(pp + new float2(Mathf.Cos(ang), Mathf.Sin(ang)) * GameDatabase.Cfg("SpawnRadiusMin", 19), -half, half);
             }
-            return math.clamp(pp + new float2(rmin, 0), -half, half);
+            // The visible ground: bounds of the four screen corners projected onto the floor.
+            screenCorners[0] = Vector2.zero;
+            screenCorners[1] = new Vector2(Screen.width, 0f);
+            screenCorners[2] = new Vector2(0f, Screen.height);
+            screenCorners[3] = new Vector2(Screen.width, Screen.height);
+            float2 lo = new float2(float.MaxValue), hi = new float2(float.MinValue);
+            foreach (var c in screenCorners)
+            {
+                var w = Rig.MouseWorld(c);
+                lo = math.min(lo, new float2(w.x, w.z));
+                hi = math.max(hi, new float2(w.x, w.z));
+            }
+            float m = GameDatabase.Cfg("SpawnViewMargin", 3);
+            lo -= m;
+            hi += m;
+            for (int tries = 0; tries < 12; tries++)
+            {
+                // A random spot on the ring just outside the view rectangle (sides weighted by their length).
+                float wdt = hi.x - lo.x, hgt = hi.y - lo.y, t = UnityEngine.Random.value * 2f * (wdt + hgt);
+                float2 p;
+                if (t < wdt) p = new float2(lo.x + t, lo.y);
+                else if (t < 2f * wdt) p = new float2(lo.x + t - wdt, hi.y);
+                else if (t < 2f * wdt + hgt) p = new float2(lo.x, lo.y + t - 2f * wdt);
+                else p = new float2(hi.x, lo.y + t - 2f * wdt - hgt);
+                if (math.all(math.abs(p) <= half)) return p;
+            }
+            // Pinned against the arena wall: use the arena corner farthest from the hero.
+            return new float2(pp.x > 0f ? -half : half, pp.y > 0f ? -half : half);
         }
 
         void SpawnEvent(EnemyDef def, int count, string shape)
         {
             float half = GameDatabase.Cfg("ArenaHalfSize", 55) - 2f;
-            float2 pp = Ecs.PlayerPos;
             int room = maxEnemies - Ecs.EnemyCount;
             count = Mathf.Min(count, room);
             if (count <= 0) return;
-            if (shape == "pack")
-            {
-                float2 c = SpawnPoint();
-                for (int i = 0; i < count; i++)
-                    Ecs.SpawnEnemy(def, math.clamp(c + (float2)(UnityEngine.Random.insideUnitCircle * 2.5f), -half, half), false, waveHpMult, waveDmgMult, waveSpeedMult);
-            }
-            else
-            {
-                float r = 15f;
-                for (int i = 0; i < count; i++)
-                {
-                    float a = i * Mathf.PI * 2f / count;
-                    Ecs.SpawnEnemy(def, math.clamp(pp + new float2(Mathf.Cos(a), Mathf.Sin(a)) * r, -half, half), false, waveHpMult, waveDmgMult, waveSpeedMult);
-                }
-            }
+            // Always a pack walking in from off screen (no more rings closing in around the hero).
+            float2 c = SpawnPoint();
+            for (int i = 0; i < count; i++)
+                SpawnScaled(def, math.clamp(c + (float2)(UnityEngine.Random.insideUnitCircle * 2.5f), -half, half), false);
         }
 
         void OnBossKilled(int count)
@@ -240,7 +282,8 @@ namespace DiceMania.Game
             waveClearTimer = 2.2f;
             Audio.Play(SfxPlayer.Id.WaveClear);
             if (!BossAlive) ShowBanner("WAVE " + Run.Wave + " CLEARED", new Color(0.5f, 1f, 0.6f), 2.2f);
-            if (Run.Wave == 1 && !MetaProgress.Data.SeenTutorial) { MetaProgress.Data.SeenTutorial = true; MetaProgress.Save(); }
+            if (Run.Wave == 1) MetaProgress.Data.SeenTutorial = true;
+            MetaProgress.Save(); // keeps the lifetime kill tallies even if the run is quit later
             CancelCopyAim();
             SetState(GameState.WaveClear);
         }

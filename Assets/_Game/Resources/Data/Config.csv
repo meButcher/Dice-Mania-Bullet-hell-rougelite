@@ -32,7 +32,7 @@ InterestCap,10,Max interest per wave
 ShopSlots,5,Offers in the Dice Forge
 ShopRerollBaseCost,4,Gold to reroll the Forge
 ShopRerollCostGrowth,2,Extra gold per reroll in the same Forge visit
-SpawnRadiusMin,19,Min spawn distance from player
+SpawnRadiusMin,19,Fallback spawn distance when the camera is unknown (enemies normally spawn just off screen)
 SpawnRadiusMax,25,Max spawn distance from player
 MaxEnemies,900,Hard cap on living enemies
 EnemyBulletLife,6,Seconds before enemy bullets expire
@@ -64,3 +64,21 @@ CameraKick,1,Camera kick on shots multiplier (0 = off)
 Recoil,1,Hero push-back on shots multiplier (0 = off)
 Rumble,1,Gamepad rumble multiplier (0 = off)
 DamageNumbers,1,Show damage numbers (0 = off)
+SpawnViewMargin,3,Spawn this many units beyond the screen edge, so enemies walk in from off screen
+FirstWaveGrace,5,Seconds of calm at the start of wave 1 before anything spawns
+EnemyFireMaxDistance,17,Enemies (not bosses) only shoot from this close - about the screen edge - so bullets never come from nowhere
+LevelHpGrowth,0.055,Enemy HP x (1 + this)^(player level - 1): enemies toughen as you level up
+LevelDamageGrowth,0.02,Enemy damage x (1 + this)^(player level - 1)
+LevelSpawnGrowth,0.03,Spawn rate x (1 + this x (player level - 1))
+LevelMaxAliveGrowth,0.025,Max enemies alive x (1 + this x (player level - 1))
+LevelEliteGrowth,0.004,Elite chance + this x (player level - 1)
+LevelSpeedGrowth,0.006,Enemy speed x (1 + this x (player level - 1)), capped at x1.3
+LevelEnemyWeightGrowth,0.12,Level-unlocked enemies (Enemies MinLevel/LevelWeight) get this much more weight per level above MinLevel
+CloneFormKills,100,Lifetime kills of an enemy type needed before Shadow Clones can take its form
+DecoyLife,10,Seconds a Duplicate decoy stands before it pops
+DecoyHp,60,Decoy HP (enemies hitting it wear it down); x6 for a boss-form decoy
+DecoyTaunt,6,Radius in which enemies chase the decoy instead of you
+DecoyInterval,0.6,Seconds between decoy slashes
+DecoyMaxCount,4,Most decoys standing at once (Duplicate face level 1-4 = 1-4 decoys)
+MorphDashSpeed,70,Morph: dash speed into the locked enemy (units/s)
+MorphDashTimeScale,0.7,Morph: game speed during the dash (the aim itself is slow motion)

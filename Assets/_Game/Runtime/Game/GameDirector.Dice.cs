@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace DiceMania.Game
 {
-    public enum CopyPhase { None, Aiming, Flying }
+    public enum CopyPhase { None, Aiming, Flying, Dashing }
 
     public partial class GameDirector
     {
@@ -184,21 +184,8 @@ namespace DiceMania.Game
                     break;
                 }
                 case "twin":
-                {
-                    int n = Mathf.Max(1, count);
-                    var cc = F4(Run.Character.Color, 0.9f);
-                    for (int i = 0; i < n; i++)
-                    {
-                        float ang = i * Mathf.PI * 2f / n;
-                        Ecs.SpawnClone(pp, dur, value, 0.45f, F4(Run.Character.Color, 0.6f), ang);
-                    }
-                    Ecs.Fx((Unity.Entities.EntityCommandBuffer ecb, Unity.Entities.Entity pf, ref Unity.Mathematics.Random r) =>
-                    {
-                        Fx.Shockwave(ecb, pf, pp, 0.3f, 0.4f, 3f, cc, 0.3f);
-                        SpawnUtil.Burst(ecb, pf, pp, 10, cc, 6f, 0.25f, 0.5f, ref r);
-                    });
+                    DropDecoy(f, level, power, value, radius, dur, count);
                     break;
-                }
                 case "devour":
                 {
                     var h = Ecs.PlayerHealth;
@@ -299,6 +286,67 @@ namespace DiceMania.Game
             }
         }
 
+        // ================================================================== decoys (Duplicate face)
+
+        int decoyDrops;
+
+        /// <summary>The strongest boss you have ever beaten (boss-form decoys), or null.</summary>
+        static EnemyDef BestBeatenBoss()
+        {
+            EnemyDef best = null;
+            foreach (var e in GameDatabase.Enemies)
+                if (e.IsBoss && MetaProgress.HasBeatenBoss(e.Id) && (best == null || e.HP > best.HP)) best = e;
+            return best;
+        }
+
+        /// <summary>
+        /// Duplicate: a decoy of you stays where you dropped it, pulls nearby enemies and slashes them.
+        /// Levels 1-4 = up to 1-4 decoys standing; each level past that turns one more of them into a boss you have beaten.
+        /// </summary>
+        void DropDecoy(FaceDef f, int level, float power, float value, float radius, float dur, int count)
+        {
+            int cap = Mathf.Max(1, Mathf.RoundToInt(GameDatabase.Cfg("DecoyMaxCount", 4)));
+            int maxCount = Mathf.Clamp(count, 1, cap);
+            int bossSlots = Mathf.Clamp(level - cap, 0, cap);
+            var boss = bossSlots > 0 ? BestBeatenBoss() : null;
+            bool asBoss = boss != null && decoyDrops % maxCount < bossSlots;
+            decoyDrops++;
+            float2 pp = Ecs.PlayerPos;
+            float life = GameDatabase.Cfg("DecoyLife", 10) * (dur > 0f ? dur / Mathf.Max(0.01f, f.Duration) : 1f);
+            float hp = GameDatabase.Cfg("DecoyHp", 60) * (1f + 0.15f * (level - 1)) * (asBoss ? 6f : 1f);
+            var heroCol = Run.Character.Color;
+            var col = asBoss ? new float4(boss.Color.r, boss.Color.g, boss.Color.b, 0.6f) : new float4(heroCol.r, heroCol.g, heroCol.b, 0.6f);
+            var d = new Decoy
+            {
+                Life = life, MaxLife = life, Hp = hp, MaxHp = hp,
+                Taunt = GameDatabase.Cfg("DecoyTaunt", 6) * (asBoss ? 1.5f : 1f),
+                Reach = radius * (asBoss ? 1.6f : 1f), Damage = value * (asBoss ? 3f : 1f),
+                Interval = GameDatabase.Cfg("DecoyInterval", 0.6f), Timer = 0.25f,
+                Boss = (byte)(asBoss ? 1 : 0), Color = col,
+            };
+            if (asBoss)
+            {
+                var g = EcsBridge.MakeShooter(boss, boss.CopyPattern ?? boss.Pattern, 1f);
+                if (g.Pattern == (byte)PatternType.Summon || g.Pattern == (byte)PatternType.None) { g.Pattern = (byte)PatternType.Ring; g.Count = 16; }
+                g.Damage = Mathf.Max(1f, boss.BulletDamage) * boss.CopyDamageMult * power * Run.Might;
+                g.BulletSpeed = Mathf.Max(12f, boss.BulletSpeed * 1.3f);
+                g.Range = 999f;
+                g.Timer = 0.5f;
+                d.Gun = g;
+            }
+            byte mesh = asBoss ? EcsBridge.EnemyModel(boss) : RenderAssets.ModelId("Decoy", ShapeId.Sphere);
+            float size = asBoss ? Mathf.Clamp(boss.Size * 0.55f, 1.6f, 2.6f) : 0.95f;
+            Ecs.SpawnDecoy(pp, d, mesh, size, maxCount);
+            var cc = new float4(col.xyz, 0.9f);
+            Ecs.Fx((Unity.Entities.EntityCommandBuffer ecb, Unity.Entities.Entity pf, ref Unity.Mathematics.Random r) =>
+            {
+                Fx.Shockwave(ecb, pf, pp, 0.2f, 0.4f, d.Taunt, cc, 0.35f);
+                SpawnUtil.Burst(ecb, pf, pp, 12, cc, 6f, 0.25f, 0.5f, ref r);
+            });
+            if (asBoss) ShowBanner("BOSS DECOY: " + boss.Name.ToUpper(), boss.Color, 1.4f);
+            Audio.Play(SfxPlayer.Id.Transform, 0.1f, 0.6f);
+        }
+
         // ================================================================== copy
 
         float CopyTimeScale() => Copy == CopyPhase.None ? 1f : copyTimeScale;
@@ -333,9 +381,24 @@ namespace DiceMania.Game
                     UpdateCopyMarkers();
                     if (!GameInput.LmbHeld || GameInput.LmbUp)
                     {
-                        if (CopyTarget != Entity.Null) FireCopyShot();
+                        if (CopyTarget != Entity.Null) StartMorphDash();
                         else CancelCopyAim();
                     }
+                    break;
+                }
+
+                case CopyPhase.Dashing:
+                {
+                    copyFlightRealTime += rdt;
+                    var em = Ecs.Em;
+                    bool alive = CopyTarget != Entity.Null && em.Exists(CopyTarget) && em.HasComponent<Pos>(CopyTarget)
+                                 && em.GetComponentData<Health>(CopyTarget).Value > 0f;
+                    if (!alive || copyFlightRealTime > 1.5f) { OnCopyMiss(); break; }
+                    float2 tp = em.GetComponentData<Pos>(CopyTarget).Value;
+                    Ecs.SetDashTarget(tp);
+                    UpdateCopyMarkers();
+                    float reach = GameDatabase.Cfg("PlayerRadius", 0.5f) + em.GetComponentData<Radius>(CopyTarget).Value + 0.35f;
+                    if (math.distance(Ecs.PlayerPos, tp) <= reach) ConsumeMorphTarget();
                     break;
                 }
 
@@ -405,27 +468,41 @@ namespace DiceMania.Game
             em.SetComponentData(markerBeam, new Pos { Value = (pp + tp) * 0.5f });
         }
 
-        void FireCopyShot()
+        /// <summary>Target locked: the hero flashes white and dashes into the enemy (see PlayerSystem's dash).</summary>
+        void StartMorphDash()
         {
             StartAbilityCooldown();
             float2 pp = Ecs.PlayerPos;
             var tp = Ecs.Em.GetComponentData<Pos>(CopyTarget).Value;
             float2 d = SpawnUtil.SafeNormalize(tp - pp, new float2(1, 0));
-            copyShot = Ecs.SpawnPlayerShot(pp, d, new Projectile
-            {
-                Kind = ProjKind.Copy, Damage = 0f, Life = 4f, Pierce = 0, Target = CopyTarget,
-                Speed = GameDatabase.Cfg("CopyShotSpeed", 28),
-            }, ShapeId.Diamond, 0.8f, new float4(1f, 0.3f, 0.45f, 1f), halo: true);
-            Copy = CopyPhase.Flying;
+            float speed = GameDatabase.Cfg("MorphDashSpeed", 70);
+            Ecs.StartDash(tp, speed, math.distance(pp, tp) / speed + 0.5f);
+            Copy = CopyPhase.Dashing;
             copyFlightRealTime = 0f;
-            copyTimeScale = GameDatabase.Cfg("CopyShotTimeScale", 0.12f);
-            Rig.ZoomTarget = 0.7f;
+            copyTimeScale = GameDatabase.Cfg("MorphDashTimeScale", 0.7f);
+            Rig.ZoomTarget = 0.85f;
             Rig.Kick(new Vector2(d.x, d.y), 0.5f);
-            Rig.Vibrate(0.3f);
-            Rumble.Pulse(0.5f, 0.12f);
+            Rig.Vibrate(0.25f);
+            Rumble.Pulse(0.5f, 0.1f);
             Ecs.Fx((Unity.Entities.EntityCommandBuffer ecb, Unity.Entities.Entity pf, ref Unity.Mathematics.Random r) =>
-                Fx.Muzzle(ecb, pf, pp + d * 0.8f, d, 1.6f, new float4(1f, 0.3f, 0.45f, 1f), ref r));
+            {
+                Fx.Glow(ecb, pf, pp, 0.6f, 3f, new float4(1f, 1f, 1f, 1f), 0.12f);
+                Fx.Sparks(ecb, pf, pp, 0.6f, -d, 70f, 10, 8f, 16f, 0.4f, new float4(1f, 0.6f, 0.8f, 1f), 0.25f, ref r);
+            });
             Audio.Play(SfxPlayer.Id.Copy, 0.1f);
+        }
+
+        /// <summary>The hero reaches the target: it is eaten (XP, score, kill tally) and the morph begins.</summary>
+        void ConsumeMorphTarget()
+        {
+            int def = Ecs.ConsumeEnemy(CopyTarget, out int xp, out int score);
+            Ecs.EndDash();
+            if (def < 0) { OnCopyMiss(); return; }
+            Run.Kills++;
+            Run.Score += score;
+            AddXp(xp * Run.Growth);
+            MetaProgress.AddKills(GameDatabase.Enemies[def].Id, 1);
+            OnCopyHit(def);
         }
 
         void OnCopyHit(int enemyDef)
@@ -481,13 +558,19 @@ namespace DiceMania.Game
         {
             if (Copy == CopyPhase.None) return;
             if (Ability != null && Ability.Face.Id == "copy") Ability.CooldownLeft = 0f; // refund
-            ShowBanner("Copy missed - charge refunded", new Color(1f, 0.6f, 0.6f), 1.5f);
+            ShowBanner("Morph missed - refunded", new Color(1f, 0.6f, 0.6f), 1.5f);
+            Ecs.EndDash();
             if (copyShot != Entity.Null && Ecs.Em.Exists(copyShot)) Ecs.Em.DestroyEntity(copyShot);
             EndCopy();
         }
 
         void CancelCopyAim()
         {
+            if (Copy == CopyPhase.Dashing)
+            {
+                Ecs.EndDash();
+                if (Ability != null && Ability.Face.Id == "copy") Ability.CooldownLeft = 0f; // refund
+            }
             if (Copy == CopyPhase.Flying && copyShot != Entity.Null && Ecs.Em.Exists(copyShot))
             {
                 Ecs.Em.DestroyEntity(copyShot);

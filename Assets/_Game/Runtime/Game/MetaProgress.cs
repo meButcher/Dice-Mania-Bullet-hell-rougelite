@@ -23,6 +23,10 @@ namespace DiceMania.Game
         public bool ShakeOn = true;
         public bool RumbleOn = true;
         public bool SeenTutorial;
+        // Lifetime kills per enemy id (Shadow Clone forms) and bosses beaten (boss decoys).
+        public List<string> KillIds = new List<string>();
+        public List<int> KillCounts = new List<int>();
+        public List<string> BossesBeaten = new List<string>();
     }
 
     public static class MetaProgress
@@ -75,6 +79,28 @@ namespace DiceMania.Game
             var d = new Dictionary<string, int>();
             for (int i = 0; i < Data.MetaIds.Count; i++) d[Data.MetaIds[i]] = Data.MetaLevels[i];
             return d;
+        }
+
+        public static int Kills(string enemyId)
+        {
+            int i = Data.KillIds.IndexOf(enemyId);
+            return i >= 0 ? Data.KillCounts[i] : 0;
+        }
+
+        /// <summary>Counted in memory during a run; saved with the next Save() (end of run, purchases).</summary>
+        public static void AddKills(string enemyId, int count)
+        {
+            if (string.IsNullOrEmpty(enemyId) || count <= 0) return;
+            int i = Data.KillIds.IndexOf(enemyId);
+            if (i >= 0) Data.KillCounts[i] += count;
+            else { Data.KillIds.Add(enemyId); Data.KillCounts.Add(count); }
+        }
+
+        public static bool HasBeatenBoss(string bossId) => Data.BossesBeaten.Contains(bossId);
+
+        public static void AddBossBeaten(string bossId)
+        {
+            if (!string.IsNullOrEmpty(bossId) && !Data.BossesBeaten.Contains(bossId)) Data.BossesBeaten.Add(bossId);
         }
 
         public static bool IsCharacterUnlocked(CharacterDef c) => c.UnlockCost <= 0 || Data.UnlockedCharacters.Contains(c.Id);

@@ -210,6 +210,9 @@ namespace DiceMania.Data
                     Score = t.Int(r, "Score", 10), SplitInto = t.Str(r, "SplitInto"), SplitCount = t.Int(r, "SplitCount"),
                     CopyDamageMult = t.Float(r, "CopyDamageMult", 2), CopyContactMult = t.Float(r, "CopyContactMult", 1),
                     CopySpeedMult = t.Float(r, "CopySpeedMult", 1), CopyArmor = t.Float(r, "CopyArmor"),
+                    MinLevel = t.HasColumn("MinLevel") ? t.Int(r, "MinLevel") : 0,
+                    LevelWeight = t.HasColumn("LevelWeight") ? t.Float(r, "LevelWeight") : 0f,
+                    Model = t.HasColumn("Model") ? t.Str(r, "Model") : "",
                 };
                 e.Pattern = Pattern(t.Str(r, "Pattern", "none")) ?? Pattern("none");
                 e.CopyPattern = Pattern(t.Str(r, "CopyPattern", "none")) ?? e.Pattern;
@@ -238,7 +241,7 @@ namespace DiceMania.Data
                     MaxAlive = t.Int(r, "MaxAlive", 50), EliteChance = t.Float(r, "EliteChance"),
                     HpMult = t.Float(r, "HpMult", 1), DamageMult = t.Float(r, "DamageMult", 1), SpeedMult = t.Float(r, "SpeedMult", 1),
                     Boss = t.Str(r, "Boss"), EventEvery = t.Float(r, "EventEvery"), EventEnemy = t.Str(r, "EventEnemy"),
-                    EventCount = t.Int(r, "EventCount"), EventShape = t.Str(r, "EventShape", "ring"),
+                    EventCount = t.Int(r, "EventCount"), EventShape = t.Str(r, "EventShape", "pack"),
                 };
                 foreach (var part in t.Str(r, "Mix").Split('|'))
                 {

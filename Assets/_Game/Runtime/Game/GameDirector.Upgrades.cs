@@ -5,13 +5,14 @@ using UnityEngine;
 
 namespace DiceMania.Game
 {
-    public enum OfferType { NewWeapon, WeaponLevel, Evolution, NewPassive, PassiveLevel, Gold, Heal }
+    public enum OfferType { NewWeapon, WeaponLevel, Evolution, NewPassive, PassiveLevel, Gold, Heal, CloneForm }
 
     public class Offer
     {
         public OfferType Type;
         public WeaponDef Weapon;
         public PassiveDef Passive;
+        public EnemyDef Enemy;      // CloneForm
         public string Title, Body, Tag;
         public Color Color;
     }
@@ -24,6 +25,8 @@ namespace DiceMania.Game
         public FaceDef Face;
         public RelicDef Relic;
         public OwnedWeapon Weapon;
+        public WeaponDef NewWeapon; // Clones: buy the passive
+        public EnemyDef Enemy;      // Clones: change their form
         public int DieIndex = -1, SlotIndex = -1;
         public string Title, Body;
         public Color Color;
@@ -134,6 +137,14 @@ namespace DiceMania.Game
                 }
             }
 
+            foreach (var f in CloneFormChoices())
+                pool.Add((new Offer
+                {
+                    Type = OfferType.CloneForm, Enemy = f, Title = "Clone Form: " + f.Name,
+                    Body = $"Your Shadow Clones become {f.Name}s and fire their attack ({MetaProgress.Kills(f.Id)} killed)",
+                    Tag = "CLONE FORM", Color = f.Color,
+                }, 3f));
+
             int want = Mathf.RoundToInt(GameDatabase.Cfg("LevelUpChoices", 3)) + (LevelUpIsChest ? 1 : 0);
             while (LevelOffers.Count < want && pool.Count > 0)
             {
@@ -149,6 +160,26 @@ namespace DiceMania.Game
                 LevelOffers.Add(new Offer { Type = OfferType.Gold, Title = "Chip Stack", Body = "+25 gold", Tag = "GOLD", Color = new Color(1f, 0.82f, 0.2f) });
             if (LevelOffers.Count < want)
                 LevelOffers.Add(new Offer { Type = OfferType.Heal, Title = "Comp Drink", Body = "Heal 30% HP", Tag = "HEAL", Color = new Color(0.4f, 1f, 0.5f) });
+        }
+
+        /// <summary>
+        /// Shadow Clones at max level can take the form of any enemy type you have killed enough of (Config CloneFormKills).
+        /// </summary>
+        List<EnemyDef> CloneFormChoices()
+        {
+            var list = new List<EnemyDef>();
+            var clones = Run.Weapons.Find(x => x.Def.Kind == WeaponKind.Clones);
+            if (clones == null || clones.Level < clones.Def.MaxLevel) return list;
+            int need = Mathf.RoundToInt(GameDatabase.Cfg("CloneFormKills", 100));
+            foreach (var e in GameDatabase.Enemies)
+                if (!e.IsBoss && e.Index != Run.CloneForm && MetaProgress.Kills(e.Id) >= need) list.Add(e);
+            return list;
+        }
+
+        void SetCloneForm(EnemyDef e)
+        {
+            Run.CloneForm = e.Index;
+            ShowBanner("CLONES ARE NOW: " + e.Name.ToUpper(), e.Color, 2f);
         }
 
         static string WeaponLevelText(WeaponDef w, int l)
@@ -184,6 +215,7 @@ namespace DiceMania.Game
                 case OfferType.PassiveLevel: { var p = Run.FindPassive(o.Passive.Id); if (p != null) p.Level++; break; }
                 case OfferType.Gold: Run.Gold += 25; break;
                 case OfferType.Heal: { var h = Ecs.PlayerHealth; h.Value = Mathf.Min(h.Max, h.Value + h.Max * 0.3f); Ecs.SetPlayerHealth(h); break; }
+                case OfferType.CloneForm: SetCloneForm(o.Enemy); break;
             }
             RefreshBuild();
             Audio.Play(SfxPlayer.Id.Buy);
@@ -328,6 +360,36 @@ namespace DiceMania.Game
                     o.Body = "+1 roll charge every wave";
                     o.Color = new Color(0.7f, 0.5f, 1f);
                     break;
+                case ShopType.Clones:
+                {
+                    // Shadow Clones from the Forge: buy them, add a clone, or (at max) change their form.
+                    var cdef = GameDatabase.Weapons.Find(x => x.Kind == WeaponKind.Clones && !x.IsEvolution);
+                    if (cdef == null) return null;
+                    var owned = Run.Weapons.Find(x => x.Def == cdef);
+                    if (owned == null)
+                    {
+                        if (Run.Weapons.Count >= MaxWeapons) return null;
+                        o.NewWeapon = cdef;
+                        o.Title = cdef.Name;
+                        o.Body = cdef.Description;
+                    }
+                    else if (owned.Level < cdef.MaxLevel)
+                    {
+                        o.Weapon = owned;
+                        o.Title = $"{cdef.Name} Lv {owned.Level + 1}";
+                        o.Body = "+1 clone";
+                    }
+                    else
+                    {
+                        var forms = CloneFormChoices();
+                        if (forms.Count == 0) return null;
+                        o.Enemy = forms[rng.Next(forms.Count)];
+                        o.Title = "Clone Form: " + o.Enemy.Name;
+                        o.Body = $"Your clones become {o.Enemy.Name}s and fire their attack";
+                    }
+                    o.Color = o.Enemy != null ? o.Enemy.Color : cdef.Color;
+                    break;
+                }
                 case ShopType.ExtraDie:
                     if (Run.Dice.Count >= MaxDice) return null;
                     o.Title = "New Die";
@@ -364,6 +426,11 @@ namespace DiceMania.Game
                 case ShopType.Relic: Run.Relics.Add(o.Relic); if (o.Relic.Stat == StatType.Revival) Run.RevivalsLeft += Mathf.RoundToInt(o.Relic.Value); break;
                 case ShopType.Heal: { var h = Ecs.PlayerHealth; h.Value = Mathf.Min(h.Max, h.Value + h.Max * 0.35f); Ecs.SetPlayerHealth(h); break; }
                 case ShopType.RollCharge: Run.BonusRolls++; break;
+                case ShopType.Clones:
+                    if (o.NewWeapon != null) { if (Run.FindWeapon(o.NewWeapon.Id) == null) Run.Weapons.Add(new OwnedWeapon { Def = o.NewWeapon, Level = 1 }); }
+                    else if (o.Weapon != null) o.Weapon.Level = Mathf.Min(o.Weapon.Def.MaxLevel, o.Weapon.Level + 1);
+                    else if (o.Enemy != null) SetCloneForm(o.Enemy);
+                    break;
                 case ShopType.ExtraDie:
                 {
                     var d = new Die();

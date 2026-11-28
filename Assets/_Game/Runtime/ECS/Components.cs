@@ -46,6 +46,11 @@ namespace DiceMania.ECS
         public float InvulnTimer;
         public float4 BaseColor;
         public float2 Recoil;      // velocity impulse from shooting / getting hit, decays quickly
+        // Morph dash: while DashTime > 0 the hero flies at DashSpeed toward DashTarget (white, untouchable, no steering).
+        public float DashTime;
+        public float DashSpeed;
+        public float2 DashTarget;
+        public byte HeroMesh;       // the hero's model (Models/Player prefab)
     }
 
     /// <summary>The little gun the hero carries: aims at the target, kicks back and flashes on every shot.</summary>
@@ -72,6 +77,7 @@ namespace DiceMania.ECS
         public Shooter Gun;         // enemy pattern re-used as player bullets
         public float BulletDamage;
         public float BulletSpeed;
+        public float MorphT;        // seconds since the morph started: the hero squeezes into light and grows into the enemy shape
     }
 
     /// <summary>Auto-weapon slots (resolved stats) on the player entity.</summary>
@@ -217,13 +223,42 @@ namespace DiceMania.ECS
 
     public struct Orbiter : IComponentData { public float Angle; public float Distance; public float AngularSpeed; }
 
+    /// <summary>
+    /// Shadow clones (the Clones passive): follow the hero and shoot. Permanent while the passive is owned;
+    /// with a Form they wear an enemy's shape and fire that enemy's pattern.
+    /// </summary>
     public struct CloneUnit : IComponentData
     {
-        public float Life;
+        public float Life;          // seconds left; ignored when Permanent
         public float FireTimer;
         public float FireCooldown;
         public float Damage;
         public float OrbitAngle;
+        public byte Permanent;
+        public byte HasForm;        // 1 = fire Gun (an enemy pattern) instead of the default shot
+        public Shooter Gun;
+        public float4 ShotColor;
+    }
+
+    /// <summary>
+    /// A decoy clone dropped by the Duplicate face: stays put, pulls enemies within Taunt toward it and slashes
+    /// whatever is in reach. Boss-form decoys are bigger, tougher and also fire the boss's pattern.
+    /// </summary>
+    public struct Decoy : IComponentData
+    {
+        public float Life;
+        public float MaxLife;
+        public float Hp;
+        public float MaxHp;
+        public float Taunt;         // radius in which enemies chase the decoy instead of the hero
+        public float Reach;         // melee radius
+        public float Damage;        // per slash
+        public float Interval;
+        public float Timer;
+        public byte Boss;
+        public Shooter Gun;         // boss form only
+        public float4 Color;
+        public byte Flip;
     }
 
     public static class PickupKind { public const byte Xp = 0, Gold = 1, Heal = 2, Chest = 3; }

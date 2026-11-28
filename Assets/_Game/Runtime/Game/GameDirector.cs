@@ -77,6 +77,14 @@ namespace DiceMania.Game
             GameDatabase.Load();
             MetaProgress.Load();
             RenderAssets.Init();
+            Models.SetDefaults();
+            Models.Table = new GameplayModels
+            {
+                EnemyBullet = RenderAssets.ModelId("EnemyBullet", ShapeId.Sphere), PlayerBullet = RenderAssets.ModelId("PlayerBullet", ShapeId.Sphere),
+                Xp = RenderAssets.ModelId("Xp", ShapeId.Diamond), Gold = RenderAssets.ModelId("Gold", ShapeId.Cube),
+                Heal = RenderAssets.ModelId("Heal", ShapeId.Sphere), Chest = RenderAssets.ModelId("Chest", ShapeId.Cube),
+                Shell = RenderAssets.ModelId("Shell", ShapeId.Cube),
+            };
 
             Rig = CameraRig.Create();
             Audio = gameObject.AddComponent<SfxPlayer>();
@@ -402,6 +410,17 @@ namespace DiceMania.Game
             }
             sfx.Clear();
 
+            // Lifetime kill tallies (Shadow Clone forms) and bosses beaten (boss decoys).
+            var kills = em.GetBuffer<KillEvent>(Ecs.Singleton);
+            for (int i = 0; i < kills.Length; i++)
+            {
+                int d = kills[i].Def;
+                if (d < 0 || d >= GameDatabase.Enemies.Count) continue;
+                MetaProgress.AddKills(GameDatabase.Enemies[d].Id, 1);
+                if (kills[i].Boss != 0) MetaProgress.AddBossBeaten(GameDatabase.Enemies[d].Id);
+            }
+            kills.Clear();
+
             // Spawn requests (splitters, boss summons).
             var req = em.GetBuffer<SpawnRequest>(Ecs.Singleton);
             if (req.Length > 0)
@@ -418,7 +437,7 @@ namespace DiceMania.Game
                         if (Ecs.EnemyCount >= maxEnemies) break;
                         float a = k * Mathf.PI * 2f / Mathf.Max(1, r.Count);
                         float2 p = r.Pos + new float2(Mathf.Cos(a), Mathf.Sin(a)) * 1.2f;
-                        Ecs.SpawnEnemy(def, p, false, waveHpMult, waveDmgMult, waveSpeedMult);
+                        SpawnScaled(def, p, false);
                     }
                 }
                 copy.Dispose();
@@ -491,6 +510,20 @@ namespace DiceMania.Game
             Run.RecalculateStats();
             Ecs.PushStats(Run);
             Ecs.SetWeapons(Run);
+            SyncClones();
+        }
+
+        /// <summary>Shadow Clones passive: one clone per level (max 5), optionally in an enemy's form.</summary>
+        void SyncClones()
+        {
+            var w = Run.Weapons.Find(x => x.Def.Kind == WeaponKind.Clones);
+            if (w == null) { Ecs.SyncClones(0, 0f, 1f, float4.zero, -1, 1f); return; }
+            var d = w.Def;
+            int count = Mathf.Clamp(Lvl.AtInt(d.Count, d.CountPerLevel, w.Level), 1, 5);
+            float dmg = Lvl.At(d.Damage, d.DamagePerLevel, w.Level);
+            float cd = Mathf.Max(0.15f, d.Cooldown * Mathf.Max(0.2f, 1f - d.CooldownReductionPerLevel * (w.Level - 1)) * Run.CooldownMult);
+            var hc = Run.Character.Color;
+            Ecs.SyncClones(count, dmg, cd, new float4(hc.r, hc.g, hc.b, 1f), Run.CloneForm, Run.Might);
         }
     }
 }

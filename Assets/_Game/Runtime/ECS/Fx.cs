@@ -104,7 +104,8 @@ namespace DiceMania.ECS
         // ------------------------------------------------------------------ guns
 
         /// <summary>A brass casing ejected to the right of the shot: tumbles, bounces, clinks and stays on the floor.</summary>
-        public static void Shell(EntityCommandBuffer ecb, Entity prefab, float2 pos, float2 aim, bool big, float life, ref Random rng)
+        /// <summary>A spent casing in the colour of the bullet it fired, ejected sideways; bounces, clinks and stays a while.</summary>
+        public static void Shell(EntityCommandBuffer ecb, Entity prefab, float2 pos, float2 aim, bool big, float life, float4 color, ref Random rng)
         {
             float2 right = new float2(aim.y, -aim.x);
             float2 d = math.normalizesafe(right - aim * 0.35f + SpawnUtil.Dir(rng.NextFloat(0f, 360f)) * 0.25f, right);
@@ -116,8 +117,8 @@ namespace DiceMania.ECS
             };
             var v = new Visual
             {
-                Mesh = (byte)ShapeId.Cube, Scale = p.BaseScale, Y = 0.65f, RotY = rng.NextFloat(0f, 6.28f),
-                Spin = rng.NextFloat(14f, 24f) * (rng.NextBool() ? 1f : -1f), Color = new float4(1f, 0.74f, 0.28f, 0.35f),
+                Mesh = Models.Table.Shell, Scale = p.BaseScale, Y = 0.65f, RotY = rng.NextFloat(0f, 6.28f),
+                Spin = rng.NextFloat(14f, 24f) * (rng.NextBool() ? 1f : -1f), Color = new float4(color.xyz, 0.35f),
             };
             Emit(ecb, prefab, pos, d * rng.NextFloat(3f, 5.5f), p, v);
         }

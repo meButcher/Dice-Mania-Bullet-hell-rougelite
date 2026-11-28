@@ -45,7 +45,7 @@ namespace DiceMania.ECS
             ecb.SetComponent(e, new Pos { Value = pos });
             ecb.SetComponent(e, new Vel { Value = dir * speed });
             ecb.SetComponent(e, new EnemyShot { Damage = damage, Life = life, Radius = size * 0.5f });
-            ecb.SetComponent(e, new Visual { Mesh = (byte)ShapeId.Sphere, Fx = VisualFx.Halo, Scale = new float3(size), Y = 0.6f, Color = color });
+            ecb.SetComponent(e, new Visual { Mesh = Models.Table.EnemyBullet, Fx = VisualFx.Halo, Scale = new float3(size), Y = 0.6f, Color = color });
         }
 
         /// <summary>
@@ -108,7 +108,7 @@ namespace DiceMania.ECS
             {
                 t.Speed = s.BulletSpeed;
                 t.Damage = s.Damage;
-                PlayerShot(ecb, pf.PlayerShot, origin + dir * 0.6f, dir, t, (byte)ShapeId.Sphere, size, color);
+                PlayerShot(ecb, pf.PlayerShot, origin + dir * 0.6f, dir, t, Models.Table.PlayerBullet, size, color);
             }
             else
             {
@@ -164,11 +164,11 @@ namespace DiceMania.ECS
             float4 col; byte mesh; float scale;
             switch (kind)
             {
-                case PickupKind.Gold: col = new float4(1f, 0.82f, 0.15f, 0.8f); mesh = (byte)ShapeId.Cube; scale = 0.38f; break;
-                case PickupKind.Heal: col = new float4(0.3f, 1f, 0.4f, 0.9f); mesh = (byte)ShapeId.Sphere; scale = 0.55f; break;
-                case PickupKind.Chest: col = new float4(1f, 0.9f, 0.4f, 0.9f); mesh = (byte)ShapeId.Cube; scale = 0.9f; break;
+                case PickupKind.Gold: col = new float4(1f, 0.82f, 0.15f, 0.8f); mesh = Models.Table.Gold; scale = 0.38f; break;
+                case PickupKind.Heal: col = new float4(0.3f, 1f, 0.4f, 0.9f); mesh = Models.Table.Heal; scale = 0.55f; break;
+                case PickupKind.Chest: col = new float4(1f, 0.9f, 0.4f, 0.9f); mesh = Models.Table.Chest; scale = 0.9f; break;
                 default:
-                    mesh = (byte)ShapeId.Diamond;
+                    mesh = Models.Table.Xp;
                     scale = value >= 10 ? 0.6f : value >= 3 ? 0.45f : 0.32f;
                     col = value >= 10 ? new float4(1f, 0.3f, 0.9f, 0.9f) : value >= 3 ? new float4(0.3f, 1f, 0.5f, 0.9f) : new float4(0.3f, 0.7f, 1f, 0.9f);
                     break;

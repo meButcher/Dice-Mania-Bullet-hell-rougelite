@@ -56,7 +56,7 @@ Default die (Characters → `Dice`): **1 Bullet · 2 Duplicate · 3 Melee · 4 H
 | melee (Melee) | slash damage | – | reach of the slash arc | – |
 | copy (Morph) | damage multiplier for copied attacks | – | target snap radius around the cursor | seconds you stay transformed |
 | mend (Heal) | HP healed per second | – | ring radius | seconds |
-| twin (Duplicate) | clone shot damage | clones | – | seconds |
+| twin (Duplicate) | decoy slash damage | decoys at once (max 4) | slash reach | decoy life |
 | devour | damage per 0.25s tick (+ eats bullets) | – | max dome radius | seconds (`HpCost` = HP paid) |
 | reroll (Refresh) | – | extra rolls on top of the refill (0 = refill to full) | – | slow-mo seconds |
 | meteor | damage | meteors | blast radius | – |
@@ -65,6 +65,26 @@ Default die (Characters → `Dice`): **1 Bullet · 2 Duplicate · 3 Melee · 4 H
 | goldrush | – | – | – | seconds every kill drops gold |
 
 Adding a **new face** needs one line of code in `GameDirector.Dice.cs → ActivateFace` (the switch on `Id`). Everything else (numbers, shop, unlocks, dice) is data.
+
+### Enemies.csv - escalation and models
+| Column | Meaning |
+|---|---|
+| `MinLevel` / `LevelWeight` | From player level `MinLevel` on, the enemy joins every wave's mix with this weight (+`LevelEnemyWeightGrowth` per level above). 0 = only in the waves that list it |
+| `Model` | Prefab in `Resources/Models` to draw it with (empty = `Enemy_<Id>`, falling back to `Shape`) |
+
+Config keys for the curve: `LevelHpGrowth` / `LevelDamageGrowth` (compounding per level), `LevelSpawnGrowth`,
+`LevelMaxAliveGrowth`, `LevelEliteGrowth`, `LevelSpeedGrowth` (linear per level), `FirstWaveGrace`, `SpawnViewMargin`
+(enemies spawn this far beyond the screen edge), `EnemyFireMaxDistance` (non-boss enemies only shoot from this close).
+Waves `EventShape` is always a pack walking in from off screen.
+
+### Clones and decoys
+- **Weapons → `clones` (Shadow Clones, Kind `Clones`)**: Count = clones (1 + 1 per level, max 5), Damage / Cooldown = their shot.
+  At max level, level-up cards (and the Forge's `Clones` offer) let them take the form of any enemy with
+  `CloneFormKills` (100) lifetime kills - they then fire that enemy's `CopyPattern`.
+- **Faces → `twin` (Duplicate)**: click drops a decoy at your feet. Count = decoys standing at once (capped by `DecoyMaxCount`, 4),
+  Value = slash damage, Radius = slash reach, Duration = life. Levels past 4 turn decoys into the strongest boss you have beaten.
+  Config: `DecoyLife`, `DecoyHp`, `DecoyTaunt`, `DecoyInterval`.
+- **Morph**: `MorphDashSpeed`, `MorphDashTimeScale` (the dash into the locked enemy), `CopyAimTimeScale` (slow motion while aiming).
 
 ### Weapons.csv
 `Kind` = `PipShot | Orbit | Cannon | CardFan | ChipRing | Aura`. Per-level growth: Damage (+DamagePerLevel), Cooldown (×(1 − CooldownReductionPerLevel×(L−1))), Count, Pierce, Area. For **Orbit**, `Speed` = spin (rad/s) and `Area` = orbit distance. For **Aura**, `Area` = radius and `Cooldown` = tick time. Rows with `EvolvesFrom` are evolutions (offered when the base weapon is max level and you own the `EvolveRequires` passive).

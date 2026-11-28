@@ -17,6 +17,7 @@ namespace DiceMania.ECS
         public float ChestGold;
         public float MagnetSpeed;
         public float InvulnTime;
+        public float EnemyFireMaxDist; // enemies only shoot from about the edge of the screen inwards (no bullets from nowhere)
     }
 
     /// <summary>Resolved player stats pushed by the GameDirector when the build changes.</summary>
@@ -92,6 +93,7 @@ namespace DiceMania.ECS
         public Entity Enemy;
         public Entity Orbiter;
         public Entity Clone;
+        public Entity Decoy;
     }
 
     public static class NumKind { public const byte Normal = 0, Crit = 1, PlayerHurt = 2, Heal = 3, Kill = 4, KillCrit = 5; }
@@ -107,4 +109,7 @@ namespace DiceMania.ECS
     }
 
     public struct SfxEvent : IBufferElementData { public byte Id; }
+
+    /// <summary>One per enemy killed (lifetime kill tallies unlock clone forms; bosses killed unlock boss decoys).</summary>
+    public struct KillEvent : IBufferElementData { public int Def; public byte Boss; }
 }

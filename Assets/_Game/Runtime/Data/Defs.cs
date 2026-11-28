@@ -12,10 +12,10 @@ namespace DiceMania.Data
         Count
     }
 
-    public enum WeaponKind { PipShot = 0, Orbit = 1, Cannon = 2, CardFan = 3, ChipRing = 4, Aura = 5 }
+    public enum WeaponKind { PipShot = 0, Orbit = 1, Cannon = 2, CardFan = 3, ChipRing = 4, Aura = 5, Clones = 6 }
     public enum EnemyBehaviour { Chaser = 0, Keeper = 1, Turret = 2, Rusher = 3, Swarm = 4, Boss = 5 }
     public enum PatternType { None = 0, Aimed = 1, Spread = 2, Ring = 3, Spiral = 4, Random = 5, Summon = 6 }
-    public enum ShopType { FaceUpgrade, NewFace, LoadFace, WeaponUpgrade, Relic, Heal, RollCharge, ExtraDie }
+    public enum ShopType { FaceUpgrade, NewFace, LoadFace, WeaponUpgrade, Relic, Heal, RollCharge, ExtraDie, Clones }
 
     /// <summary>
     /// Mesh ids used by the instanced renderer. Keep in sync with RenderAssets.Init.
@@ -133,6 +133,10 @@ namespace DiceMania.Data
         public PatternDef Pattern, CopyPattern;
         public List<BossPhaseDef> BossPhases = new List<BossPhaseDef>();
         public float CopyDamageMult, CopyContactMult, CopySpeedMult, CopyArmor;
+        // Escalation: from player level MinLevel on, the enemy joins every wave's mix with LevelWeight (growing with level).
+        public int MinLevel;
+        public float LevelWeight;
+        public string Model;        // prefab in Resources/Models (default "Enemy_<Id>", falling back to the Shape)
         public bool IsBoss => Behaviour == EnemyBehaviour.Boss;
     }
 

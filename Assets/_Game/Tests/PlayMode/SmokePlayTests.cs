@@ -373,6 +373,160 @@ namespace DiceMania.Tests
             d.QuitToMenu();
         }
 
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator MorphDashesIntoTheTargetAndBecomesIt()
+        {
+            var d = GameDirector.Instance;
+            var bot = new Bot { Still = true };
+            GameInput.Bot = bot.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            var grunt = GameDatabase.Enemy("grunt");
+            var target = d.Ecs.SpawnEnemy(grunt, d.Ecs.PlayerPos + new float2(5f, 0f), false, 50f, 0f, 0f); // tough, harmless, still
+            d.DebugSetAbility("copy", 1);
+            yield return null;
+            var sp = d.Rig.Cam.WorldToScreenPoint(new Vector3(d.Ecs.PlayerPos.x + 5f, 0f, d.Ecs.PlayerPos.y));
+            bot.Mouse = new Vector2(sp.x, sp.y);
+            bot.LmbDownNext = true;
+            bot.LmbHeld = true;
+            yield return WaitReal(0.3f);
+            Assert.AreEqual(CopyPhase.Aiming, d.Copy, "holding on an enemy aims the Morph (slow motion)");
+            Assert.AreEqual(target, d.CopyTarget);
+            bot.LmbHeld = false;
+            bot.LmbUpNext = true;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(CopyPhase.Dashing, d.Copy, "releasing locks the target and dashes");
+            float t0 = Time.realtimeSinceStartup;
+            while (d.Ecs.PlayerCopy.Time <= 0f && Time.realtimeSinceStartup - t0 < 2f) yield return null;
+            var form = d.Ecs.PlayerCopy;
+            Assert.Greater(form.Time, 0f, "the hero should have eaten the target and morphed");
+            Assert.AreEqual(grunt.Index, form.EnemyDef);
+            Assert.IsFalse(d.Ecs.Em.Exists(target), "the target is consumed");
+            Assert.Less(Time.realtimeSinceStartup - t0, 1.2f, "the dash is quick");
+            Assert.IsFalse(d.Ability.Ready, "Morph goes on cooldown");
+            yield return WaitReal(0.5f);
+            Capture("morphed_after_dash");
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator DuplicateDropsDecoysThatPullEnemies()
+        {
+            var d = GameDirector.Instance;
+            GameInput.Bot = new Bot { Still = true }.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            float2 pp = d.Ecs.PlayerPos;
+            var grunt = GameDatabase.Enemy("grunt");
+            var e = d.Ecs.SpawnEnemy(grunt, pp + new float2(5f, 0f), false, 20f, 0f, 1f);
+            d.DebugActivateFace("twin", 1);
+            yield return null;
+            Assert.AreEqual(1, d.Ecs.DecoyCount, "level 1 Duplicate drops one decoy");
+            // Move the hero away; the enemy should go for the decoy, not the hero.
+            d.Ecs.Em.SetComponentData(d.Ecs.Player, new Pos { Value = pp + new float2(-12f, 0f) });
+            yield return WaitReal(1.2f);
+            float2 ep = d.Ecs.Em.GetComponentData<Pos>(e).Value;
+            Assert.Less(math.distance(ep, pp), 3.5f, "an enemy within the taunt radius chases the decoy");
+            // Level 4 = up to four at once; dropping more replaces the oldest.
+            for (int i = 0; i < 6; i++) { d.DebugActivateFace("twin", 4); yield return null; }
+            yield return null;
+            Assert.LessOrEqual(d.Ecs.DecoyCount, 4, "no more than four decoys stand at once");
+            Assert.GreaterOrEqual(d.Ecs.DecoyCount, 3);
+            Capture("decoys");
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator ShadowClonesGrowToFiveAndTakeEnemyForms()
+        {
+            var d = GameDirector.Instance;
+            GameInput.Bot = new Bot { Still = true }.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            var def = GameDatabase.Weapons.Find(w => w.Kind == WeaponKind.Clones);
+            Assert.IsNotNull(def, "Weapons sheet has the Shadow Clones passive");
+            var owned = new OwnedWeapon { Def = def, Level = 3 };
+            d.Run.Weapons.Add(owned);
+            d.RefreshBuild();
+            yield return null;
+            Assert.AreEqual(3, d.Ecs.CloneCount);
+            owned.Level = 5;
+            d.RefreshBuild();
+            yield return null;
+            Assert.AreEqual(5, d.Ecs.CloneCount, "max level = five clones");
+            d.Run.CloneForm = GameDatabase.Enemy("gunner").Index;
+            d.RefreshBuild();
+            yield return null;
+            using (var q = d.Ecs.Em.CreateEntityQuery(typeof(CloneUnit)).ToComponentDataArray<CloneUnit>(Allocator.Temp))
+                foreach (var c in q) Assert.AreEqual(1, c.HasForm, "clones wear the chosen enemy form");
+            d.Run.Weapons.Remove(owned);
+            d.RefreshBuild();
+            yield return null;
+            Assert.AreEqual(0, d.Ecs.CloneCount);
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(90000)]
+        public IEnumerator EnemiesSpawnOffScreenAndTheStartIsCalm()
+        {
+            var d = GameDirector.Instance;
+            GameInput.Bot = new Bot { Still = true }.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return WaitReal(1f);
+            Assert.AreEqual(0, d.Ecs.EnemyCount, "wave 1 opens with a few calm seconds");
+            GameDirector.DebugTimeScale = 3f;
+            var seen = new System.Collections.Generic.HashSet<Unity.Entities.Entity>();
+            int checkedSpawns = 0;
+            float t0 = Time.realtimeSinceStartup;
+            while (checkedSpawns < 8 && Time.realtimeSinceStartup - t0 < 30f)
+            {
+                using (var ents = d.Ecs.EnemyEntities(Allocator.Temp))
+                using (var pos = d.Ecs.EnemyPositions(Allocator.Temp))
+                    for (int i = 0; i < ents.Length; i++)
+                    {
+                        if (!seen.Add(ents[i])) continue;
+                        var vp = d.Rig.Cam.WorldToViewportPoint(new Vector3(pos[i].Value.x, 0f, pos[i].Value.y));
+                        bool onScreen = vp.x > 0.02f && vp.x < 0.98f && vp.y > 0.02f && vp.y < 0.98f;
+                        Assert.IsFalse(onScreen, $"enemy appeared on screen at viewport {vp}");
+                        checkedSpawns++;
+                    }
+                yield return null;
+            }
+            Assert.GreaterOrEqual(checkedSpawns, 8, "enemies should keep coming");
+            Assert.LessOrEqual(d.Ecs.EnemyCount, 20, "wave 1 stays small");
+            GameDirector.DebugTimeScale = 1f;
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator UiIsTheAuthoredCanvasWithPanels()
+        {
+            var d = GameDirector.Instance;
+            var ui = Object.FindFirstObjectByType<UiRefs>();
+            Assert.IsNotNull(ui, "the UI prefab (Resources/UI/GameCanvas) is instantiated");
+            var scaler = ui.GetComponent<UnityEngine.UI.CanvasScaler>();
+            Assert.AreEqual(UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize, scaler.uiScaleMode);
+            yield return null;
+            Assert.IsTrue(ui.Menu.activeInHierarchy, "main menu panel is shown at the menu");
+            Assert.IsFalse(ui.Hud.activeInHierarchy);
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(ui.Hud.activeInHierarchy, "HUD panel during a run");
+            Assert.IsFalse(ui.Menu.activeInHierarchy);
+            StringAssert.StartsWith("Wave: 01", ui.WaveText.text);
+            d.DebugSetAbility("melee", 1);
+            yield return null;
+            Assert.IsTrue(ui.CooldownFill.gameObject.activeInHierarchy, "cooldown ring shows with an ability");
+            d.QuitToMenu();
+        }
+
         // ------------------------------------------------------------------ helpers
 
         static IEnumerator WaitReal(float seconds)
