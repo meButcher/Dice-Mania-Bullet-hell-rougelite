@@ -124,7 +124,7 @@ namespace DiceMania.ECS
                         SpawnExplosion(ecb, pf.Zone, np, p.Damage, p.Area * stats.Area, p.Knockback);
                     if (p.Kind == ProjKind.Copy) events.ValueRW.CopyMiss = 1;
                     p.Life = 0f;
-                    ecb.DestroyEntity(ents[i]);
+                    Pool.Free(ecb, ents[i], PoolKind.PlayerShot, SystemAPI.HasComponent<Pooled>(ents[i]));
                 }
                 proj[i] = p;
                 pos[i] = new Pos { Value = np };
@@ -145,7 +145,7 @@ namespace DiceMania.ECS
                 if (shot.ValueRO.Life <= 0f || math.any(math.abs(sp.ValueRO.Value) > lim))
                 {
                     shot.ValueRW.Life = 0f;
-                    ecb.DestroyEntity(e);
+                    Pool.Free(ecb, e, PoolKind.EnemyShot, SystemAPI.HasComponent<Pooled>(e));
                 }
             }
 
@@ -238,7 +238,7 @@ namespace DiceMania.ECS
                             new float4(math.lerp(v.Color.xyz, new float3(1f), 0.5f), 0.7f), 0.1f);
                         if ((f & PFlags.Ice) != 0) shattered = true;
                     }
-                    ecb.DestroyEntity(e);
+                    Pool.Free(ecb, e, PoolKind.Particle, SystemAPI.HasComponent<Pooled>(e));
                 }
                 pv.ValueRW.Value = velo;
                 pp.ValueRW.Value = at;

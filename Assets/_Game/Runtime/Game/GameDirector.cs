@@ -107,13 +107,22 @@ namespace DiceMania.Game
             Ecs = new EcsBridge();
             Ecs.Init();
             Ecs.ApplyConfig(false);
-            Ecs.BuildArena();
-            BuildGround();
+            // The Rajshahi University campus arena (hand-drawn); the old neon arena only if the campus file is missing.
+            if (!CampusView.Build(Ecs.Em, GameDatabase.Cfg("ArenaHalfSize", 55)))
+            {
+                Ecs.BuildArena();
+                BuildGround();
+            }
             Rig.Snap(Vector3.zero);
             SetState(GameState.MainMenu);
         }
 
         void OnDisable() => Rumble.Stop();
+
+        void OnDestroy()
+        {
+            if (Instance == this) { CampusView.Dispose(); Pool.Dispose(); }
+        }
 
         /// <summary>Applies the player's options + Config.csv multipliers to camera shake and rumble.</summary>
         public void ApplyFeelSettings()
@@ -232,7 +241,9 @@ namespace DiceMania.Game
             {
                 var p = Ecs.PlayerPos;
                 Rig.Target = new Vector3(p.x, 0f, p.y);
+                CampusView.SetHero(new Vector3(p.x, 0.6f, p.y), State != GameState.MainMenu);
             }
+            else CampusView.SetHero(Vector3.zero, false);
             UpdateTimeScale();
         }
 
@@ -309,9 +320,10 @@ namespace DiceMania.Game
             if (State != GameState.Playing) return;
             UpdateDevCheats();
             UpdateBossRewards(dt);
+            UpdatePowers(dt);
             UpdateWave(dt);
 
-            if (pendingLevelUps > 0 || pendingChests > 0) OpenLevelUp();
+            if (pendingLevelUps > 0 || pendingChests > 0 || pendingBossPowers.Count > 0) OpenLevelUp();
         }
 
         /// <summary>Mouse point on the ground, or the gamepad aim (right stick, else the nearest enemy).</summary>
@@ -424,6 +436,7 @@ namespace DiceMania.Game
                 {
                     MetaProgress.AddBossBeaten(GameDatabase.Enemies[d].Id);
                     QueueBossReward(GameDatabase.Enemies[d]);
+                    QueueBossPower(GameDatabase.Enemies[d]);
                 }
             }
             kills.Clear();
@@ -501,6 +514,7 @@ namespace DiceMania.Game
         void HotReloadData()
         {
             GameDatabase.Load();
+            EcsBridge.ClearModelCache();
             if (Run != null)
             {
                 // Re-resolve defs by id so edited numbers apply immediately.

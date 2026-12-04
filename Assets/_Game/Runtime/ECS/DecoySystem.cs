@@ -79,7 +79,8 @@ namespace DiceMania.ECS
                     slashed = true;
                 }
 
-                if (d.Boss != 0 && d.Gun.Pattern != (byte)PatternType.None)
+                // Boss-form, ranged and enemy-form decoys also shoot at the nearest enemy.
+                if (d.Gun.Pattern != (byte)PatternType.None)
                 {
                     if (!ep.IsCreated) ep = enemyQ.ToComponentDataArray<Pos>(Allocator.Temp);
                     int best = -1;
@@ -105,7 +106,7 @@ namespace DiceMania.ECS
                     else if (SpawnUtil.TickShooter(ref d.Gun, dt, best >= 0))
                     {
                         float2 aim = SpawnUtil.SafeNormalize(ep[best].Value - p, new float2(1, 0));
-                        var tpl = new Projectile { Kind = ProjKind.Normal, Life = 2f, Pierce = 1, Knockback = 0.8f };
+                        var tpl = new Projectile { Kind = ProjKind.Normal, Life = 2f, Pierce = 1, Knockback = 0.8f, Homing = (byte)(d.Boss != 0 ? 0 : 1), TurnRate = 2.5f };
                         SpawnUtil.FireVolley(ecb, pf, ref d.Gun, p, aim, true, 0f, new float4(d.Color.xyz, 0.9f), 0.36f, ref rng, tpl);
                     }
                 }

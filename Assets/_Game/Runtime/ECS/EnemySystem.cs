@@ -37,6 +37,8 @@ namespace DiceMania.ECS
 
             var player = SystemAPI.GetSingletonEntity<PlayerTag>();
             float2 ppos = SystemAPI.GetComponent<Pos>(player).Value;
+            float2 heroLook = SystemAPI.GetComponent<PlayerData>(player).AimDir;
+            const float SlamWindup = 0.85f, LungeTell = 0.3f, LungeTime = 0.42f;
             var copy = SystemAPI.GetComponent<CopyForm>(player);
             int disguisedAs = copy.Time > 0f ? copy.EnemyDef : -1;
             float lim = clock.ArenaHalf - 0.5f;
@@ -168,6 +170,56 @@ namespace DiceMania.ECS
                     {
                         float2 side = new float2(-dir.y, dir.x);
                         desired = (dir + side * math.sin(time * 4f + e.Seed) * 0.6f) * e.Speed;
+                        break;
+                    }
+                    case EnemyBehaviour.Bruiser:
+                    {
+                        // Heavy melee: plods in; in reach it stops, glows and slams (the ring shows where it will land).
+                        float reach = math.max(1.5f, e.PreferredRange);
+                        if (e.Windup > 0f)
+                        {
+                            e.Windup -= dt;
+                            float k = 1f - math.saturate(e.Windup / SlamWindup);
+                            v.Flash = math.max(v.Flash, k * 0.85f);
+                            v.SquashAmp = math.max(v.SquashAmp, 0.15f * k);
+                            if (e.Windup <= 0f) { v.SquashAmp = 0.9f; v.SquashT = 0f; }
+                            break;
+                        }
+                        desired = dir * e.Speed;
+                        e.AttackTimer -= dt;
+                        if (e.AttackTimer <= 0f && dist < reach + v.Scale.x * 0.5f)
+                        {
+                            e.Windup = SlamWindup;
+                            e.AttackTimer = e.AttackCooldown;
+                            if (lure < 0)
+                                SpawnUtil.Slam(ecb, pf, p + dir * v.Scale.x * 0.3f, reach, SlamWindup, math.max(1f, e.AttackDamage),
+                                    new float4(0.85f, 0.25f, 0.2f, 1f));
+                        }
+                        break;
+                    }
+                    case EnemyBehaviour.Flanker:
+                    {
+                        // The betrayer: sneaks round behind the hero (opposite where they look), flashes, then lunges in.
+                        if (e.Windup > 0f)
+                        {
+                            e.Windup -= dt;
+                            if (e.Windup > LungeTime) { v.Flash = math.max(v.Flash, 0.7f); desired = float2.zero; }
+                            else { desired = e.LungeDir * e.Speed * 3.4f; v.Color = new float4(1f, 0.95f, 0.85f, 1f); }
+                            break;
+                        }
+                        float2 spot = lure >= 0 ? target : target - heroLook * 3.2f;
+                        float2 ts = spot - p;
+                        float ds = math.length(ts);
+                        float2 side = new float2(-dir.y, dir.x) * (math.frac(e.Seed) < 0.5f ? 1f : -1f);
+                        desired = (ds > 0.3f ? ts / ds : dir) * e.Speed + (dist < 4f ? side * e.Speed * 0.5f : float2.zero);
+                        e.AttackTimer -= dt;
+                        bool behind = math.dot(SpawnUtil.SafeNormalize(p - target, dir), heroLook) < -0.25f || lure >= 0;
+                        if (e.AttackTimer <= 0f && dist < 5.5f && (behind || e.AttackTimer < -4f))
+                        {
+                            e.Windup = LungeTell + LungeTime;
+                            e.LungeDir = dir;
+                            e.AttackTimer = e.AttackCooldown;
+                        }
                         break;
                     }
                     case EnemyBehaviour.Boss:

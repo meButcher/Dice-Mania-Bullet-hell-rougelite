@@ -110,10 +110,27 @@ bounce back (`Knockback`). `Count` = shields, `Speed` = spin (rad/s), `Area` = d
 - **Weapons → `clones` (Shadow Clones, Kind `Clones`)**: Count = clones (1 + 1 per level, max 5), Damage / Cooldown = their shot.
   At max level, level-up cards (and the Forge's `Clones` offer) let them take the form of any enemy with
   `CloneFormKills` (100) lifetime kills - they then fire that enemy's `CopyPattern`.
-- **Faces → `twin` (Duplicate)**: click drops a decoy at your feet. Count = decoys standing at once (capped by `DecoyMaxCount`, 4),
-  Value = slash damage, Radius = slash reach, Duration = life. Levels past 4 turn decoys into the strongest boss you have beaten.
-  Config: `DecoyLife`, `DecoyHp`, `DecoyTaunt`, `DecoyInterval`.
+- **Faces → `twin` (Duplicate)**: click drops a decoy at your feet. Count = decoys standing at once (plus Extra Decoy cards,
+  capped by `DecoyMaxCount`, 8), Value = slash damage, Radius = slash reach, Duration = life. Levels past 4 turn decoys into the
+  strongest boss you have beaten. Config: `DecoyLife`, `DecoyHp`, `DecoyTaunt`, `DecoyInterval`.
+  Level-up cards (weight `DecoyUpgradeCardWeight`): **Extra Decoy** (+1, up to +4), **Ranged Decoys** (from Duplicate level
+  `DecoyRangedLevel` or player level 8; homing missiles for Duplicate damage x `DecoyShotDamageMult`) and **Decoys: <enemy>**
+  (an enemy type with `DecoyFormKills` lifetime kills: its look and its `CopyPattern`, or for melee enemies x`CopyContactMult`
+  slash damage and 1.3x reach). Ranged and enemy form replace each other.
 - **Morph**: `MorphDashSpeed`, `MorphDashTimeScale` (the dash into the locked enemy), `CopyAimTimeScale` (slow motion while aiming).
+
+### MeleeWeapons.csv (what the Melee face swings)
+`Rarity` = `Common | Uncommon | Rare | Epic | Legendary` (odds: Config `RarityWeight...`; Luck and bosses beaten push them up).
+`Damage`, `Reach`, `Cooldown` multiply the Melee face's own numbers; `Arc` = swing width in degrees at Lv 1 (360 = all round);
+`Swings` = hits per click (a beat apart); `Special` = `none | stun | lifesteal`; `Weight` = odds within its rarity.
+The swing grows with you: reach x(1 + `MeleeReachPerLevel` x (player level - 1)), width + `MeleeArcPerFaceLevel` per Melee face
+level and + `MeleeArcPerLevel` per player level. A level-up card (weight `MeleeWeaponCardWeight`) offers one rolled weapon
+while Melee is on your dice; runs start with the `ruler`.
+
+### BossAbilities.csv (boss powers)
+Same columns as Faces, plus `Boss` (the enemy id). Beat that boss and the level-up panel asks which slot (Q / E / R) gets its
+power; dice then fill the other slots. Beating the same boss again levels the power up. Ids with code: `cardstorm`,
+`snakebite`, `housewins`, `sandalthrow`.
 
 ### Weapons.csv
 `Kind` = `PipShot | Orbit | Cannon | CardFan | ChipRing | Aura | Clones | Mom`. Per-level growth: Damage (+DamagePerLevel), Cooldown (×(1 − CooldownReductionPerLevel×(L−1))), Count, Pierce, Area. For **Orbit**, `Speed` = spin (rad/s) and `Area` = orbit distance. For **Aura**, `Area` = radius and `Cooldown` = tick time. Rows with `EvolvesFrom` are evolutions (offered when the base weapon is max level and you own the `EvolveRequires` passive).
@@ -146,7 +163,11 @@ bounce back (`Knockback`). `Count` = shields, `Speed` = spin (rad/s), `Area` = d
 Percent stats use fractions (`0.1` = +10%). `Luck` = crit chance. `DoublesChance` = chance a rolled face fires twice ("Echo").
 
 ### Enemies.csv
-- `Behaviour`: `Chaser | Keeper | Turret | Rusher | Swarm | Boss`. `PreferredRange` is used by Keeper/Turret/Boss.
+- `Behaviour`: `Chaser | Keeper | Turret | Rusher | Swarm | Boss | Bruiser | Flanker`. `PreferredRange` is used by Keeper/Turret/Boss.
+  - **Bruiser** (heavy melee): walks up; in reach it winds up and slams the ground. `PreferredRange` = slam radius,
+    `FireCooldown` = seconds between slams, `BulletDamage` = slam damage. A red ring shows where it lands.
+  - **Flanker** (betrayers): circles behind the hero (away from where they look), flashes, then lunges. `FireCooldown` = seconds between lunges.
+  - Big enemies are hard to knock back (knockback / (Size x 0.75)).
 - `Shape`: `Sphere | Cube | Diamond`. `Size` = diameter.
 - `Pattern` = a `Patterns.csv` id. `FireCooldown`, `BulletSpeed` (× pattern `SpeedMult`), `BulletDamage`, `Range`.
 - `SplitInto` + `SplitCount`: spawn enemies on death.

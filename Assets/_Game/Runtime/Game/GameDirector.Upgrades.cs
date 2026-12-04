@@ -5,14 +5,18 @@ using UnityEngine;
 
 namespace DiceMania.Game
 {
-    public enum OfferType { NewWeapon, WeaponLevel, Evolution, NewPassive, PassiveLevel, Gold, Heal, CloneForm, ExtraDie }
+    public enum OfferType { NewWeapon, WeaponLevel, Evolution, NewPassive, PassiveLevel, Gold, Heal, CloneForm, ExtraDie,
+        MeleeWeapon, DecoyExtra, DecoyRanged, DecoyForm, BossSlot }
 
     public class Offer
     {
         public OfferType Type;
         public WeaponDef Weapon;
         public PassiveDef Passive;
-        public EnemyDef Enemy;      // CloneForm
+        public EnemyDef Enemy;      // CloneForm / DecoyForm
+        public MeleeWeaponDef Melee; // MeleeWeapon
+        public FaceDef Face;        // BossSlot: the boss power
+        public int Slot = -1;       // BossSlot: the ability slot it goes in
         public string Title, Body, Tag;
         public Color Color;
     }
@@ -60,6 +64,7 @@ namespace DiceMania.Game
             CancelCopyAim();
             levelUpReturnState = State == GameState.WaveClear ? GameState.WaveClear : GameState.Playing;
             LevelUpIsChest = pendingLevelUps <= 0 && pendingChests > 0;
+            bossChoice = NextBossChoice();
             BuildLevelOffers();
             Audio.Play(SfxPlayer.Id.LevelUp);
             SetState(GameState.LevelUp);
@@ -71,12 +76,15 @@ namespace DiceMania.Game
             if (GameInput.NumberDown >= 1 && GameInput.NumberDown <= LevelOffers.Count) PickOffer(GameInput.NumberDown - 1);
         }
 
-        public bool CanRerollLevelUp => Run != null && Run.RollsLeft >= Mathf.RoundToInt(GameDatabase.Cfg("LevelUpRerollRollCost", 1));
+        public bool CanRerollLevelUp => Run != null && bossChoice == null && Run.RollsLeft >= Mathf.RoundToInt(GameDatabase.Cfg("LevelUpRerollRollCost", 1));
+
+        /// <summary>The next boss power waiting for a slot (boss choices come before level-ups and chests).</summary>
+        FaceDef NextBossChoice() => pendingBossPowers.Count > 0 ? GameDatabase.BossPowerOf(pendingBossPowers[0].Id) : null;
 
         public void RerollLevelUp()
         {
             int cost = Mathf.RoundToInt(GameDatabase.Cfg("LevelUpRerollRollCost", 1));
-            if (Run.RollsLeft < cost) { Audio.Play(SfxPlayer.Id.Deny); return; }
+            if (Run.RollsLeft < cost || bossChoice != null) { Audio.Play(SfxPlayer.Id.Deny); return; }
             Run.RollsLeft -= cost;
             BuildLevelOffers();
             Audio.Play(SfxPlayer.Id.Roll);
@@ -85,6 +93,7 @@ namespace DiceMania.Game
         void BuildLevelOffers()
         {
             LevelOffers.Clear();
+            if (bossChoice != null) { BuildBossSlotOffers(); return; }
             var pool = new List<(Offer o, float w)>();
 
             // Evolutions are always offered when available.
@@ -153,6 +162,8 @@ namespace DiceMania.Game
                 {
                     Type = OfferType.ExtraDie, Title = ExtraDieTitle(dice), Body = ExtraDieBody(dice), Tag = "DICE", Color = new Color(1f, 1f, 1f),
                 }, GameDatabase.Cfg("ExtraDieCardWeight", 5)));
+
+            AddPowerOffers(pool);
 
             int want = Mathf.RoundToInt(GameDatabase.Cfg("LevelUpChoices", 3)) + (LevelUpIsChest ? 1 : 0);
             while (LevelOffers.Count < want && pool.Count > 0)
@@ -226,21 +237,25 @@ namespace DiceMania.Game
                 case OfferType.Heal: { var h = Ecs.PlayerHealth; h.Value = Mathf.Min(h.Max, h.Value + h.Max * 0.3f); Ecs.SetPlayerHealth(h); break; }
                 case OfferType.CloneForm: SetCloneForm(o.Enemy); break;
                 case OfferType.ExtraDie: AddDie(); break;
+                default: PickPowerOffer(o); break;
             }
             RefreshBuild();
             Audio.Play(SfxPlayer.Id.Buy);
 
-            if (LevelUpIsChest) pendingChests = Mathf.Max(0, pendingChests - 1);
+            if (bossChoice != null) { if (pendingBossPowers.Count > 0) pendingBossPowers.RemoveAt(0); }
+            else if (LevelUpIsChest) pendingChests = Mathf.Max(0, pendingChests - 1);
             else pendingLevelUps = Mathf.Max(0, pendingLevelUps - 1);
 
-            if (pendingLevelUps > 0 || pendingChests > 0)
+            if (pendingLevelUps > 0 || pendingChests > 0 || pendingBossPowers.Count > 0)
             {
                 LevelUpIsChest = pendingLevelUps <= 0;
+                bossChoice = NextBossChoice();
                 BuildLevelOffers();
                 realTimeInState = 0f;
                 return;
             }
             // Return to where we came from.
+            bossChoice = null;
             SetState(levelUpReturnState);
         }
 

@@ -703,7 +703,11 @@ namespace DiceMania.Tests
                 return e;
             }
             var onShield = Shot(shieldPos);
-            var far = Shot(d.Ecs.PlayerPos + new float2(14f, 14f));
+            // Somewhere in the open: campus buildings stop bullets, so pick a spot clear of them.
+            float2 farAt = d.Ecs.PlayerPos + new float2(14f, 14f);
+            foreach (var c in new[] { new float2(14f, 14f), new float2(-14f, 10f), new float2(12f, -12f), new float2(-12f, -12f), new float2(0f, 10f) })
+                if (Presentation.CampusView.WalkDistance(new Vector2(d.Ecs.PlayerPos.x + c.x, d.Ecs.PlayerPos.y + c.y)) > 1.5f) { farAt = d.Ecs.PlayerPos + c; break; }
+            var far = Shot(farAt);
             yield return null;
             yield return null;
             Assert.IsFalse(em.Exists(onShield), "a bullet touching a shield is blocked");
@@ -831,6 +835,157 @@ namespace DiceMania.Tests
                 screen = new Vector2(s.x, s.y);
                 return true;
             }
+        }
+
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator HeroFacesTheCursor()
+        {
+            var d = GameDirector.Instance;
+            var bot = new Bot { Still = true };
+            GameInput.Bot = bot.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            foreach (float side in new[] { 1f, -1f })
+            {
+                float2 pp = d.Ecs.PlayerPos;
+                var sp = d.Rig.Cam.WorldToScreenPoint(new Vector3(pp.x + side * 6f, 0f, pp.y));
+                bot.Mouse = new Vector2(sp.x, sp.y);
+                yield return WaitReal(0.4f);
+                var v = d.Ecs.Em.GetComponentData<Visual>(d.Ecs.Player);
+                float lookX = math.cos(-v.RotY);
+                Assert.Greater(lookX * side, 0.9f, "the hero turns to face the cursor");
+            }
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator HeavyMeleeEnemiesSlamAndBetrayersLunge()
+        {
+            var d = GameDirector.Instance;
+            GameInput.Bot = new Bot { Still = true }.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            int melee = 0, ranged = 0;
+            foreach (var e in GameDatabase.Enemies)
+            {
+                if (e.IsBoss) continue;
+                if (e.Pattern == null || e.Pattern.Type == PatternType.None) melee++; else ranged++;
+            }
+            Assert.Greater(melee, ranged * 2, "most regular enemies fight up close");
+            float2 pp = d.Ecs.PlayerPos;
+            var uncle = GameDatabase.Enemy("brute");
+            Assert.AreEqual(EnemyBehaviour.Bruiser, uncle.Behaviour);
+            Assert.Greater(uncle.Size, 1.8f, "heavy melee enemies are big");
+            var e1 = d.Ecs.SpawnEnemy(uncle, pp + new float2(3f, 0f), false, 50f, 1f, 1f);
+            bool slam = false;
+            float t0 = Time.realtimeSinceStartup;
+            while (!slam && Time.realtimeSinceStartup - t0 < 6f)
+            {
+                using (var zs = d.Ecs.Em.CreateEntityQuery(typeof(DamageZone)).ToComponentDataArray<DamageZone>(Allocator.Temp))
+                    foreach (var z in zs) if (z.Vfx == ZoneVfx.Slam && z.PlayerDamage > 0f) slam = true;
+                yield return null;
+            }
+            Assert.IsTrue(slam, "a judgmental uncle in reach winds up a telegraphed ground slam");
+            Capture("uncle_slam");
+            d.Ecs.KillAllEnemies(false);
+            yield return null;
+
+            // The betrayer circles to the hero's back before lunging.
+            var betrayer = GameDatabase.Enemy("lancer");
+            Assert.AreEqual(EnemyBehaviour.Flanker, betrayer.Behaviour);
+            pp = d.Ecs.PlayerPos;
+            var e2 = d.Ecs.SpawnEnemy(betrayer, pp + new float2(6f, 0f), false, 50f, 0f, 1f);
+            yield return WaitReal(0.8f);
+            bool lunged = false;
+            t0 = Time.realtimeSinceStartup;
+            while (!lunged && Time.realtimeSinceStartup - t0 < 8f)
+            {
+                if (d.Ecs.Em.Exists(e2) && d.Ecs.Em.GetComponentData<Enemy>(e2).Windup > 0f) lunged = true;
+                yield return null;
+            }
+            Assert.IsTrue(lunged, "the betrayer lunges");
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator MeleeWeaponsGrowAndBossPowersKeepTheirSlot()
+        {
+            var d = GameDirector.Instance;
+            var bot = new Bot { Still = true, Mouse = new Vector2(Screen.width * 0.6f, Screen.height * 0.6f) };
+            GameInput.Bot = bot.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+
+            // Melee weapons: every rarity exists; a swing's width grows with level.
+            for (int r = 0; r <= (int)Rarity.Legendary; r++)
+                Assert.IsTrue(GameDatabase.MeleeWeapons.Exists(m => (int)m.Rarity == r), $"a {(Rarity)r} melee weapon exists");
+            Assert.AreEqual("ruler", d.Run.Melee.Id, "runs start with the ruler");
+            d.DebugSetMelee("lathi");
+            d.DebugSetAbility("melee", 1, 0);
+            bot.SlotDownNext = 0;
+            yield return null;
+            float cone1 = 2f;
+            using (var zs = d.Ecs.Em.CreateEntityQuery(typeof(DamageZone)).ToComponentDataArray<DamageZone>(Allocator.Temp))
+                foreach (var z in zs) if (z.Vfx == ZoneVfx.Slash) cone1 = math.min(cone1, z.ConeCos);
+            Assert.Less(cone1, 1f, "the swing made a slash zone");
+            d.Run.Level = 20;
+            d.DebugSetAbility("melee", 5, 0);
+            yield return WaitReal(0.3f);
+            bot.SlotDownNext = 0;
+            yield return null;
+            float cone2 = 2f;
+            using (var zs = d.Ecs.Em.CreateEntityQuery(typeof(DamageZone)).ToComponentDataArray<DamageZone>(Allocator.Temp))
+                foreach (var z in zs) if (z.Vfx == ZoneVfx.Slash) cone2 = math.min(cone2, z.ConeCos);
+            Assert.Less(cone2, cone1, "higher levels swing wider");
+            Capture("lathi_swing");
+
+            // Boss power: the Sandal Mom's throw on E stays there through a dice roll and can be used.
+            d.DebugSetBossPower("mom", 1);
+            Assert.AreEqual("sandalthrow", d.Abilities[1].Face.Id);
+            bot.RollNext = true;
+            yield return WaitReal(1.2f);
+            Assert.IsNotNull(d.Abilities[1], "the boss slot survives a roll");
+            Assert.AreEqual("sandalthrow", d.Abilities[1].Face.Id, "dice never overwrite the boss power");
+            Assert.IsNotNull(d.Abilities[0], "the die fills the first free slot");
+            bot.SlotDownNext = 1;
+            yield return null;
+            yield return null;
+            bool sandal = false;
+            using (var zs = d.Ecs.Em.CreateEntityQuery(typeof(DamageZone)).ToComponentDataArray<DamageZone>(Allocator.Temp))
+                foreach (var z in zs) if (z.Vfx == ZoneVfx.Sandal && z.PlayerDamage <= 0f) sandal = true;
+            Assert.IsTrue(sandal, "E throws the boss's sandal");
+            d.QuitToMenu();
+        }
+
+        [UnityTest]
+        [Timeout(60000)]
+        public IEnumerator DecoysCanBeUpgradedToShoot()
+        {
+            var d = GameDirector.Instance;
+            GameInput.Bot = new Bot { Still = true }.Apply;
+            d.StartRun(GameDatabase.Characters[0]);
+            yield return null;
+            d.Run.DecoyBonus = 2;
+            for (int i = 0; i < 6; i++) { d.DebugActivateFace("twin", 1); yield return null; }
+            yield return null;
+            Assert.AreEqual(3, d.Ecs.DecoyCount, "extra decoy upgrades raise how many stand at once");
+            d.Ecs.KillAllEnemies(false);
+            d.Run.DecoyRanged = true;
+            d.DebugActivateFace("twin", 1);
+            yield return null;
+            bool gun = false;
+            using (var ds = d.Ecs.Em.CreateEntityQuery(typeof(Decoy)).ToComponentDataArray<Decoy>(Allocator.Temp))
+                foreach (var dc in ds) if (dc.Boss == 0 && dc.Gun.Pattern != (byte)PatternType.None) gun = true;
+            Assert.IsTrue(gun, "ranged decoys carry a gun");
+            d.Run.DecoyRanged = false;
+            d.Run.DecoyForm = GameDatabase.Enemy("gunner").Index;
+            d.DebugActivateFace("twin", 1);
+            yield return null;
+            Capture("decoys_upgraded");
+            d.QuitToMenu();
         }
 
         void Capture(string label)

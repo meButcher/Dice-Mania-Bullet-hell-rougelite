@@ -188,7 +188,7 @@ namespace DiceMania.ECS
             {
                 ref var g = ref gun.ValueRW;
                 if (gunFired) { g.Dir = gunDir; g.Kick = 1f; }
-                else g.Dir = SpawnUtil.SafeNormalize(math.lerp(g.Dir, nearestDir, math.saturate(dt * 10f)), nearestDir);
+                else g.Dir = SpawnUtil.SafeNormalize(math.lerp(g.Dir, pdata.AimDir, math.saturate(dt * 25f)), pdata.AimDir); // points where the hero looks (the cursor)
                 g.Kick *= math.exp(-12f * dt);
                 // A small cube beside the hero (like the original), coloured by the current ability.
                 gpos.ValueRW.Value = ppos + g.Dir * (0.78f - 0.28f * g.Kick);

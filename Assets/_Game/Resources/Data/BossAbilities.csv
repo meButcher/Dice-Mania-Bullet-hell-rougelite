@@ -1,0 +1,5 @@
+Id,Name,Boss,Color,Description,MaxLevel,Value,ValuePerLevel,Count,CountPerLevel,Radius,RadiusPerLevel,Duration,DurationPerLevel,Cooldown,CooldownPerLevel
+cardstorm,Card Storm,croupier,#FF3EB4,The Croupier's power: cards spin out all around you ({count} a second for {duration}s) for {value} damage each,5,14,5,14,3,0,0,3,0.5,9,-0.6
+snakebite,Snake Bite,snakeeyes,#FF1E1E,Snake Eyes' power: {count} piercing fangs burst at the cursor for {value} damage each,5,34,12,5,1,0,0,0,0,6,-0.4
+housewins,The House Wins,thehouse,#FFD23E,The House's power: two rings of {count} chips burst out of you for {value} damage each - and kills drop gold for {duration}s,5,24,8,20,4,0,0,5,1,10,-0.8
+sandalthrow,Sandal Throw,mom,#FF8A5A,The Sandal Mom's power: {count} giant sandal(s) land at the cursor - {value} damage in radius {radius},5,70,25,1,0.5,3.5,0.4,0,0,5,-0.4

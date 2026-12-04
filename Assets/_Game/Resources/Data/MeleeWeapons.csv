@@ -1,0 +1,11 @@
+Id,Name,Rarity,Description,Damage,Reach,Arc,Cooldown,Knockback,Swings,Special,Color,Weight
+ruler,Wooden Ruler,Common,A school ruler: a quick short swing,1,1,100,1,7,1,none,#C9A46A,10
+broom,Jharu Broom,Common,A wide sweep that shoves enemies back,0.85,1.15,170,1,11,1,none,#D8C27A,10
+umbrella,Umbrella,Uncommon,A long narrow thrust that reaches far,1.2,1.5,55,0.9,6,1,none,#4A6FA5,10
+cricketbat,Cricket Bat,Uncommon,A heavy hit that knocks enemies flying,1.45,1.1,120,1.1,16,1,none,#E8D29A,10
+hockeystick,Hockey Stick,Rare,Two quick swings - back and forth,1.25,1.25,140,0.95,9,2,none,#7FB0D8,10
+fryingpan,Frying Pan,Rare,BONK - stuns everything it hits,1.6,0.95,120,1.15,12,1,stun,#5A5A60,10
+lathi,Bamboo Lathi,Epic,A long staff swung in a huge arc,1.55,1.65,210,1,11,1,none,#C8B060,10
+boti,Boti Blade,Epic,A curved kitchen blade - every hit heals you a little,2,1.15,130,0.85,6,1,lifesteal,#E0E4EA,10
+chair,Plastic Chair,Legendary,Spin attack - hits all around you three times,1.7,1.3,360,1.15,14,3,none,#3EA0E0,10
+cane,Headmaster's Cane,Legendary,Three lightning-fast strikes that stun,2.2,1.5,150,0.8,12,3,stun,#8A4A2A,10

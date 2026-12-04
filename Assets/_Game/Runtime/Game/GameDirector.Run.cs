@@ -40,6 +40,7 @@ namespace DiceMania.Game
             Ecs.ApplyConfig(false);
 
             Run = new RunState { Character = ch, MetaLevels = MetaProgress.MetaLevelsDict() };
+            Run.Melee = GameDatabase.Melee("ruler") ?? (GameDatabase.MeleeWeapons.Count > 0 ? GameDatabase.MeleeWeapons[0] : null);
             foreach (var faces in ch.Dice) Run.Dice.Add(Die.FromIds(faces));
             var w = GameDatabase.Weapon(ch.StartWeapon) ?? GameDatabase.Weapons[0];
             Run.Weapons.Add(new OwnedWeapon { Def = w, Level = 1 });
@@ -58,6 +59,7 @@ namespace DiceMania.Game
             maxEnemies = Mathf.RoundToInt(GameDatabase.Cfg("MaxEnemies", 900));
             pendingLevelUps = pendingChests = 0;
             ResetBossRewards();
+            ResetPowers();
             ApplyDev(dev);
             slowTimer = 0f;
             Floaters.Clear();
@@ -304,7 +306,7 @@ namespace DiceMania.Game
             ProcessEcsEvents();
             waveClearTimer -= rdt;
             if (waveClearTimer > 0f) return;
-            if (pendingLevelUps > 0 || pendingChests > 0) { OpenLevelUp(); return; }
+            if (pendingLevelUps > 0 || pendingChests > 0 || pendingBossPowers.Count > 0) { OpenLevelUp(); return; }
 
             if (Run.Wave >= FinalWave && !Run.Endless)
             {
@@ -332,6 +334,7 @@ namespace DiceMania.Game
                 Ecs.SetPlayerHealth(h);
                 var b = Ecs.Get<Buffs>(); b.Invuln = 3f; Ecs.Set(b);
                 Ecs.Em.DestroyEntity(Ecs.Em.CreateEntityQuery(typeof(EnemyShot)));
+                Pool.ClearFree();
                 ShowBanner("SECOND CHANCE!", new Color(1f, 0.9f, 0.4f), 2f);
                 Rig.Shake(0.7f);
                 Flash(0.5f);

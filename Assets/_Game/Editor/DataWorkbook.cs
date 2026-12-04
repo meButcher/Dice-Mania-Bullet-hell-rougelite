@@ -28,11 +28,11 @@ namespace DiceMania.EditorTools
         const string Tag = "[DiceMania Sheets] ";
 
         /// <summary>Tab order (any other CSV in the folder follows, alphabetically).</summary>
-        public static readonly string[] Order = { "Config", "Characters", "Faces", "Weapons", "Passives", "Relics", "Shop", "Enemies", "Patterns", "Waves", "Meta" };
+        public static readonly string[] Order = { "Config", "Characters", "Faces", "Weapons", "MeleeWeapons", "BossAbilities", "Passives", "Relics", "Shop", "Enemies", "Patterns", "Waves", "Meta" };
 
         static readonly Dictionary<string, string> TabColors = new Dictionary<string, string>
         {
-            { "Config", "7F8C9D" }, { "Characters", "F2C23E" }, { "Faces", "FF3EF2" }, { "Weapons", "3EF2E0" },
+            { "Config", "7F8C9D" }, { "Characters", "F2C23E" }, { "Faces", "FF3EF2" }, { "Weapons", "3EF2E0" }, { "MeleeWeapons", "FF6B6B" }, { "BossAbilities", "FFB43E" },
             { "Passives", "6FA8FF" }, { "Relics", "FF8A3E" }, { "Shop", "FFD86B" }, { "Enemies", "FF4F4F" },
             { "Patterns", "9B5BFF" }, { "Waves", "5CD65C" }, { "Meta", "35C2B0" },
         };
@@ -43,6 +43,8 @@ namespace DiceMania.EditorTools
             { "Characters", "Playable heroes: HP, speed, start weapon, rolls, and their starting dice (Dice = face|face|face|face|face|face, a second die after ;)" },
             { "Faces", "Dice faces = the abilities you click / tap to use: damage, count, radius, duration, Cooldown, Uses, Auto (hold to repeat), growth per level" },
             { "Weapons", "Auto weapons and their evolutions, plus how each volley feels (Recoil, Kick, Shake, Shell). Shadow Clones (Kind Clones) is the clone passive" },
+            { "MeleeWeapons", "What the Melee face swings, by rarity: Damage / Reach / Cooldown multiply the face, Arc = swing width in degrees, Swings = hits per click, Special = none / stun / lifesteal. Rarity odds are in Config (RarityWeight...)" },
+            { "BossAbilities", "Boss powers: after beating the Boss you pick an ability slot (Q / E / R) for its power - it stays there, dice rolls no longer change that slot. Same columns as Faces" },
             { "Passives", "Level-up passive items: which stat and how much per level" },
             { "Relics", "Dice Forge relics (permanent bonuses for the run)" },
             { "Shop", "Dice Forge offers: weight, base cost, cost growth per wave, first wave (ExtraDie = Double / Triple Dice)" },

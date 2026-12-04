@@ -25,6 +25,9 @@ namespace DiceMania.Data
         public static readonly List<EnemyDef> Enemies = new List<EnemyDef>();
         public static readonly List<WaveDef> Waves = new List<WaveDef>();
         public static readonly List<MetaDef> Meta = new List<MetaDef>();
+        public static readonly List<MeleeWeaponDef> MeleeWeapons = new List<MeleeWeaponDef>();
+        /// <summary>Boss powers (BossAbilities sheet): put in an ability slot after beating that boss. Never on dice or in the shop.</summary>
+        public static readonly List<FaceDef> BossPowers = new List<FaceDef>();
 
         public static bool Loaded { get; private set; }
         public static int Version { get; private set; }
@@ -49,6 +52,9 @@ namespace DiceMania.Data
         }
 
         public static FaceDef Face(string id) => Find(Faces, id, f => f.Id);
+        public static MeleeWeaponDef Melee(string id) => Find(MeleeWeapons, id, w => w.Id);
+        public static FaceDef BossPower(string id) => Find(BossPowers, id, f => f.Id);
+        public static FaceDef BossPowerOf(string bossId) => BossPowers.Find(f => f.Boss == bossId);
         public static WeaponDef Weapon(string id) => Find(Weapons, id, w => w.Id);
         public static PassiveDef Passive(string id) => Find(Passives, id, p => p.Id);
         public static RelicDef Relic(string id) => Find(Relics, id, r => r.Id);
@@ -92,7 +98,7 @@ namespace DiceMania.Data
         {
             CsvTable.Warnings.Clear();
             Config.Clear(); Characters.Clear(); Faces.Clear(); Weapons.Clear(); Passives.Clear(); Relics.Clear();
-            Shop.Clear(); Patterns.Clear(); Enemies.Clear(); Waves.Clear(); Meta.Clear();
+            Shop.Clear(); Patterns.Clear(); Enemies.Clear(); Waves.Clear(); Meta.Clear(); MeleeWeapons.Clear(); BossPowers.Clear();
 
             var t = get("Config");
             for (int r = 0; r < t.RowCount; r++) Config[t.Str(r, "Key")] = t.Float(r, "Value");
@@ -116,22 +122,28 @@ namespace DiceMania.Data
             }
 
             t = get("Faces");
+            for (int r = 0; r < t.RowCount; r++) Faces.Add(ReadFace(t, r));
+
+            t = get("BossAbilities");
             for (int r = 0; r < t.RowCount; r++)
             {
-                Faces.Add(new FaceDef
+                var f = ReadFace(t, r);
+                f.Boss = t.Str(r, "Boss");
+                f.ShopWeight = 0;
+                BossPowers.Add(f);
+            }
+
+            t = get("MeleeWeapons");
+            for (int r = 0; r < t.RowCount; r++)
+            {
+                MeleeWeapons.Add(new MeleeWeaponDef
                 {
                     Id = t.Str(r, "Id"), Name = t.Str(r, "Name"), Description = t.Str(r, "Description"),
-                    Color = t.Color(r, "Color", UnityEngine.Color.white),
-                    MaxLevel = Mathf.Max(1, t.Int(r, "MaxLevel", 5)),
-                    Value = t.Float(r, "Value"), ValuePerLevel = t.Float(r, "ValuePerLevel"),
-                    Count = t.Float(r, "Count"), CountPerLevel = t.Float(r, "CountPerLevel"),
-                    Radius = t.Float(r, "Radius"), RadiusPerLevel = t.Float(r, "RadiusPerLevel"),
-                    Duration = t.Float(r, "Duration"), DurationPerLevel = t.Float(r, "DurationPerLevel"),
-                    HpCost = t.Float(r, "HpCost"), UnlockCost = t.Int(r, "UnlockCost"), ShopWeight = t.Int(r, "ShopWeight", 5),
-                    Cooldown = t.HasColumn("Cooldown") ? t.Float(r, "Cooldown") : 1f,
-                    CooldownPerLevel = t.HasColumn("CooldownPerLevel") ? t.Float(r, "CooldownPerLevel") : 0f,
-                    Uses = t.HasColumn("Uses") ? t.Int(r, "Uses") : 0,
-                    Auto = t.HasColumn("Auto") && t.Int(r, "Auto") != 0,
+                    Rarity = ParseEnum(t, r, "Rarity", Rarity.Common),
+                    Damage = t.Float(r, "Damage", 1), Reach = t.Float(r, "Reach", 1), Arc = t.Float(r, "Arc", 100),
+                    Cooldown = t.Float(r, "Cooldown", 1), Knockback = t.Float(r, "Knockback", 7),
+                    Swings = Mathf.Max(1, t.Int(r, "Swings", 1)), Special = t.Str(r, "Special", "none"),
+                    Color = t.Color(r, "Color", UnityEngine.Color.white), Weight = t.Int(r, "Weight", 10),
                 });
             }
 
@@ -296,6 +308,9 @@ namespace DiceMania.Data
                 Characters.Add(c);
             }
 
+            foreach (var b in BossPowers)
+                if (Enemy(b.Boss) == null) CsvTable.Warn($"[BossAbilities] {b.Id}: unknown boss '{b.Boss}'");
+
             foreach (var w in Weapons)
             {
                 if (w.IsEvolution)
@@ -310,6 +325,24 @@ namespace DiceMania.Data
             Debug.Log($"[DiceMania Data] Loaded v{Version}: {Characters.Count} characters, {Faces.Count} faces, {Weapons.Count} weapons, " +
                       $"{Passives.Count} passives, {Relics.Count} relics, {Enemies.Count} enemies, {Waves.Count} waves, warnings: {CsvTable.Warnings.Count}");
         }
+
+        static FaceDef ReadFace(CsvTable t, int r) => new FaceDef
+        {
+            Id = t.Str(r, "Id"), Name = t.Str(r, "Name"), Description = t.Str(r, "Description"),
+            Color = t.Color(r, "Color", UnityEngine.Color.white),
+            MaxLevel = Mathf.Max(1, t.Int(r, "MaxLevel", 5)),
+            Value = t.Float(r, "Value"), ValuePerLevel = t.Float(r, "ValuePerLevel"),
+            Count = t.Float(r, "Count"), CountPerLevel = t.Float(r, "CountPerLevel"),
+            Radius = t.Float(r, "Radius"), RadiusPerLevel = t.Float(r, "RadiusPerLevel"),
+            Duration = t.Float(r, "Duration"), DurationPerLevel = t.Float(r, "DurationPerLevel"),
+            HpCost = t.HasColumn("HpCost") ? t.Float(r, "HpCost") : 0f,
+            UnlockCost = t.HasColumn("UnlockCost") ? t.Int(r, "UnlockCost") : 0,
+            ShopWeight = t.HasColumn("ShopWeight") ? t.Int(r, "ShopWeight", 5) : 0,
+            Cooldown = t.HasColumn("Cooldown") ? t.Float(r, "Cooldown") : 1f,
+            CooldownPerLevel = t.HasColumn("CooldownPerLevel") ? t.Float(r, "CooldownPerLevel") : 0f,
+            Uses = t.HasColumn("Uses") ? t.Int(r, "Uses") : 0,
+            Auto = t.HasColumn("Auto") && t.Int(r, "Auto") != 0,
+        };
 
         static float ParseF(string s, float def)
         {

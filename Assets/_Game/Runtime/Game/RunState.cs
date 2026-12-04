@@ -51,6 +51,17 @@ namespace DiceMania.Game
         public bool Endless;
         public int CloneForm = -1;   // Shadow Clones wear this enemy's form (index into GameDatabase.Enemies), -1 = your own
 
+        // Melee face: the weapon it swings (MeleeWeapons sheet), swapped by level-up cards.
+        public MeleeWeaponDef Melee;
+        // Duplicate face upgrades (level-up cards): extra decoys, and how they fight - shoot, or like an enemy you have killed.
+        public int DecoyBonus;
+        public bool DecoyRanged;
+        public int DecoyForm = -1;   // index into GameDatabase.Enemies, -1 = none
+        // A beaten boss's power, kept in ability slot BossSlot (dice no longer change that slot). -1 = none.
+        public FaceDef BossPower;
+        public int BossPowerLevel;
+        public int BossSlot = -1;
+
         readonly float[] bonus = new float[(int)StatType.Count];
         public Dictionary<string, int> MetaLevels = new Dictionary<string, int>();
 

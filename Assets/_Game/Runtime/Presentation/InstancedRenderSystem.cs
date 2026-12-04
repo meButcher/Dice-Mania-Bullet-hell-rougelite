@@ -64,7 +64,7 @@ namespace DiceMania.Presentation
             MeshCount = 0;
             for (int i = 0; i < BuiltInCount; i++)
             {
-                Meshes[i] = meshes[i];
+                Meshes[i] = mats[i] == OpaqueMaterial ? InkMesh.WithOutlineNormals(meshes[i]) : meshes[i];
                 Materials[i] = mats[i];
                 Scales[i] = Vector3.one;
                 MeshCount++;
@@ -108,6 +108,7 @@ namespace DiceMania.Presentation
                 return false;
             }
             if (!mat.enableInstancing) mat = new Material(mat) { enableInstancing = true, name = mat.name + " (instanced)" };
+            if (mat.HasProperty("_OutlineWidth")) mesh = InkMesh.WithOutlineNormals(mesh);   // ink outline without cracks
             return true;
         }
     }
@@ -208,7 +209,7 @@ namespace DiceMania.Presentation
                         float hs = math.max(0.5f, math.cmax(scale) * 2.6f);
                         int idx = Offsets[glow] + counts[glow]++;
                         Matrices[idx] = float4x4.TRS(new float3(p.x, v.Y, p.y), quaternion.identity, new float3(hs, 1f, hs));
-                        Colors[idx] = new float4(c.xyz, 0.5f);
+                        Colors[idx] = new float4(c.xyz, 0.32f);   // marker halo (alpha-blended)
                     }
                 }
             }

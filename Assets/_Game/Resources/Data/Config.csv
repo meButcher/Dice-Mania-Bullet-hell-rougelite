@@ -79,7 +79,7 @@ DecoyLife,10,Seconds a Duplicate decoy stands before it pops
 DecoyHp,60,Decoy HP (enemies hitting it wear it down); x6 for a boss-form decoy
 DecoyTaunt,6,Radius in which enemies chase the decoy instead of you
 DecoyInterval,0.6,Seconds between decoy slashes
-DecoyMaxCount,4,Most decoys standing at once (Duplicate face level 1-4 = 1-4 decoys)
+DecoyMaxCount,8,"Most decoys standing at once (Duplicate face level 1-4 = 1-4 decoys, plus the Extra Decoy level-up cards)"
 MorphDashSpeed,70,Morph: dash speed into the locked enemy (units/s)
 MorphDashTimeScale,0.7,Morph: game speed during the dash (the aim itself is slow motion)
 LevelScaleStart,5,Enemies only start scaling with your level after this level (the first levels are a free ride)
@@ -97,3 +97,19 @@ MomBigSandalEvery,6,Call Mom: seconds between giant sandals
 MomBigSandalRadiusMult,2,Call Mom: giant sandal radius = sandal radius x this
 MomBigSandalDamageMult,3,Call Mom: giant sandal damage = sandal damage x this
 RewardUpgradeWeight,6,Level-up card weight for upgrades of boss-reward weapons (Weight 0 in Weapons)
+DecoyFormKills,30,Lifetime kills of an enemy type before your Duplicate decoys can learn to fight like it (level-up card)
+DecoyRangedLevel,2,Duplicate face level (or player level 8) from which the Ranged Decoys level-up card shows up
+DecoyUpgradeCardWeight,5,"Level-up card weight for Duplicate upgrades (extra decoy, ranged decoys, enemy-form decoys)"
+DecoyShotDamageMult,0.8,Ranged decoys: bullet damage = Duplicate damage x this
+MeleeReachPerLevel,0.02,Melee reach grows by this fraction per player level
+MeleeArcPerFaceLevel,8,Melee swing width grows by this many degrees per Melee face level
+MeleeArcPerLevel,1.5,Melee swing width grows by this many degrees per player level
+MeleeWeaponCardWeight,4,Level-up card weight for a new melee weapon (only while you have the Melee face)
+RarityWeightCommon,40,Melee weapon rarity odds: Common
+RarityWeightUncommon,28,Melee weapon rarity odds: Uncommon
+RarityWeightRare,18,Melee weapon rarity odds: Rare
+RarityWeightEpic,10,Melee weapon rarity odds: Epic
+RarityWeightLegendary,4,Melee weapon rarity odds: Legendary (Luck and boss kills shift the odds up)
+PoolPlayerShots,256,Player bullets made up front for the object pool (more are added if a fight needs them)
+PoolEnemyShots,384,Enemy bullets made up front for the object pool
+PoolParticles,1536,Particles (sparks / debris / shells) made up front for the object pool

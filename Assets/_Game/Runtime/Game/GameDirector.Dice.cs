@@ -153,7 +153,7 @@ namespace DiceMania.Game
             Abilities[slot] = new ActiveAbility
             {
                 Face = f, Level = level, Power = Run.FacePower, UsesLeft = f.Uses > 0 ? f.Uses : -1,
-                Cooldown = f.CooldownAt(level), ReadyPulse = 1f,
+                Cooldown = AbilityCooldown(f, level), ReadyPulse = 1f,
             };
             if (f.Id == "copy") Run.CopyLevel = Mathf.Max(1, level);
             SelectedSlot = slot;
@@ -176,7 +176,7 @@ namespace DiceMania.Game
                     FireBullet(pp, aim, value * Run.Might, count, jackpot);
                     break;
                 case "melee":
-                    Slash(pp, aim, value * Run.Might, radius, f.Color);
+                    MeleeSwing(pp, aim, value * Run.Might, radius, level, f.Color);
                     break;
                 case "copy":
                     // Morph is used by holding on an enemy and releasing (see UpdateCopy).
@@ -289,6 +289,7 @@ namespace DiceMania.Game
                     break;
                 }
                 default:
+                    if (f.IsBossPower && ActivateBossPower(f, value, count, radius, dur, pp, aim)) break;
                     Debug.LogWarning($"[DiceMania] Face '{f.Id}' has no effect implementation yet.");
                     break;
             }
@@ -313,9 +314,10 @@ namespace DiceMania.Game
         /// </summary>
         void DropDecoy(FaceDef f, int level, float power, float value, float radius, float dur, int count)
         {
-            int cap = Mathf.Max(1, Mathf.RoundToInt(GameDatabase.Cfg("DecoyMaxCount", 4)));
-            int maxCount = Mathf.Clamp(count, 1, cap);
-            int bossSlots = Mathf.Clamp(level - cap, 0, cap);
+            const int baseCap = 4;   // face levels 1-4 = 1-4 decoys; each level past that = one more boss-form decoy
+            int cap = Mathf.Max(1, Mathf.RoundToInt(GameDatabase.Cfg("DecoyMaxCount", 8)));
+            int maxCount = Mathf.Clamp(count + Run.DecoyBonus, 1, cap);
+            int bossSlots = Mathf.Clamp(level - baseCap, 0, maxCount);
             var boss = bossSlots > 0 ? BestBeatenBoss() : null;
             bool asBoss = boss != null && decoyDrops % maxCount < bossSlots;
             decoyDrops++;
@@ -344,6 +346,37 @@ namespace DiceMania.Game
             }
             byte mesh = asBoss ? EcsBridge.EnemyModel(boss) : RenderAssets.ModelId("Decoy", ShapeId.Sphere);
             float size = asBoss ? Mathf.Clamp(boss.Size * 0.55f, 1.6f, 2.6f) : 0.95f;
+            var form = !asBoss && Run.DecoyForm >= 0 && Run.DecoyForm < GameDatabase.Enemies.Count ? GameDatabase.Enemies[Run.DecoyForm] : null;
+            if (form != null)
+            {
+                // Enemy form (level-up card, from your kill count): its look, and its attack - or its melee, harder and longer.
+                mesh = EcsBridge.EnemyModel(form);
+                size = Mathf.Clamp(form.Size, 0.8f, 1.9f);
+                d.Color = new float4(form.Color.r, form.Color.g, form.Color.b, 0.6f);
+                if (EnemyHasGun(form))
+                {
+                    var g = EcsBridge.MakeShooter(form, form.CopyPattern ?? form.Pattern, 1f);
+                    g.Damage = Mathf.Max(4f, form.BulletDamage) * Mathf.Max(1f, form.CopyDamageMult) * 0.6f * power * Run.Might;
+                    g.BulletSpeed = Mathf.Max(14f, form.BulletSpeed * 1.4f);
+                    g.Range = 999f;
+                    g.Timer = 0.4f;
+                    d.Gun = g;
+                }
+                else
+                {
+                    d.Reach *= 1.3f;
+                    d.Damage *= Mathf.Clamp(form.CopyContactMult, 1.2f, 3f);
+                }
+            }
+            else if (!asBoss && Run.DecoyRanged)
+            {
+                // Ranged decoys: a short burst of homing missiles at the nearest enemy.
+                d.Gun = new Shooter
+                {
+                    Pattern = (byte)PatternType.Aimed, Count = 1, Bursts = 2, BurstInterval = 0.12f, Cooldown = 0.9f, Timer = 0.3f,
+                    BulletSpeed = 24f, Range = 999f, Damage = value * GameDatabase.Cfg("DecoyShotDamageMult", 0.8f) * Run.Might,
+                };
+            }
             Ecs.SpawnDecoy(pp, d, mesh, size, maxCount);
             var cc = new float4(col.xyz, 0.9f);
             Ecs.Fx((Unity.Entities.EntityCommandBuffer ecb, Unity.Entities.Entity pf, ref Unity.Mathematics.Random r) =>

@@ -1,7 +1,8 @@
-// Soft additive glow for flashes, halos, bullet trails, sparks, mist and floor cracks (a cheap stand-in for bloom on WebGL2).
-// Output = rgb * a * falloff.
-//   _Streak = 0: radial blob on a disc of radius 0.5 (hot centre, soft edge).
-//   _Streak = 1: line on a unit quad, local x = along (+x = head, brightest), local z = across.
+// Marker-pen VFX for flashes, halos, bullet trails, sparks, mist and floor cracks: flat posterized colour with a pale
+// core and a darker rim, edges that wobble at 8 fps like redrawn animation frames. Alpha-blended (premultiplied), so it
+// reads on the light paper ground. Colour: rgb = colour, a = opacity.
+//   _Streak = 0: blob on a disc of radius 0.5.
+//   _Streak = 1: tapered brush stroke on a unit quad, local x = along (+x = head, widest), local z = across.
 Shader "DiceMania/Glow"
 {
     Properties
@@ -12,7 +13,7 @@ Shader "DiceMania/Glow"
     SubShader
     {
         Tags { "RenderType"="Transparent" "Queue"="Transparent+10" "IgnoreProjector"="True" }
-        Blend One One
+        Blend One OneMinusSrcAlpha
         ZWrite Off
         Cull Off
         Pass
@@ -22,7 +23,8 @@ Shader "DiceMania/Glow"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #pragma instancing_options nolightprobe nolightmap
-            #include "UnityCG.cginc"
+            #pragma target 3.5
+            #include "DMInk.cginc"
 
             float _Streak;
 
@@ -36,6 +38,7 @@ Shader "DiceMania/Glow"
                 float4 pos : SV_POSITION;
                 float4 color : TEXCOORD0;
                 float2 local : TEXCOORD1;
+                float seed : TEXCOORD2;
             };
 
             UNITY_INSTANCING_BUFFER_START(Props)
@@ -49,25 +52,42 @@ Shader "DiceMania/Glow"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.color = UNITY_ACCESS_INSTANCED_PROP(Props, _Color);
                 o.local = v.vertex.xz;
+                float3 origin = mul(unity_ObjectToWorld, float4(0, 0, 0, 1)).xyz;
+                o.seed = dmHash(origin.xz * 1.7);
                 return o;
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
-                float f;
+                float t = floor(_Time.y * 8.0);
+                float3 col = i.color.rgb;
+                float alpha = saturate(i.color.a * 1.25);
+                float3 c;
+                float cover;
                 if (_Streak > 0.5)
                 {
-                    float across = saturate(1.0 - abs(i.local.y) * 2.0);
-                    float along = saturate(i.local.x + 0.5);
-                    f = across * across * (0.15 + 0.85 * along);
-                    f += pow(across, 8.0) * along * 0.9;   // white-hot core line
+                    float along = saturate(i.local.x + 0.5);              // 0 tail .. 1 head
+                    float halfW = 0.5 * lerp(0.12, 1.0, along * along);
+                    float d = abs(i.local.y) / max(halfW, 1e-3);           // 0 centre .. 1 edge
+                    float aa = fwidth(d) * 1.2;
+                    cover = 1.0 - smoothstep(1.0 - aa, 1.0, d);
+                    c = lerp(lerp(col, 1.0, 0.55), col, smoothstep(0.25, 0.4, d));
+                    c = lerp(c, col * 0.55, smoothstep(0.72, 0.8, d));
+                    alpha *= 0.45 + 0.55 * along;
                 }
                 else
                 {
-                    float g = 1.0 - saturate(length(i.local) * 2.0);
-                    f = g * g + pow(g, 6.0) * 0.7;         // soft falloff + hot centre
+                    float r = length(i.local) * 2.0;
+                    float ang = atan2(i.local.y, i.local.x);
+                    float edge = 0.78 * (0.93 + 0.07 * sin(ang * 5.0 + i.seed * 40.0 + t * 1.7) + 0.03 * sin(ang * 11.0 - t * 2.3));
+                    float d = r / edge;
+                    float aa = fwidth(d) * 1.2;
+                    cover = 1.0 - smoothstep(1.0 - aa, 1.0, d);
+                    c = lerp(lerp(col, 1.0, 0.6), col, smoothstep(0.38, 0.46, d));
+                    c = lerp(c, col * 0.55, smoothstep(0.82, 0.88, d));
                 }
-                return fixed4(i.color.rgb * i.color.a * f, 1);
+                float a = alpha * cover;
+                return fixed4(c * a, a);
             }
             ENDCG
         }

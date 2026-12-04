@@ -34,7 +34,7 @@ namespace DiceMania.Presentation
                 go.AddComponent<AudioListener>();
             }
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.02f, 0.025f, 0.06f);
+            cam.backgroundColor = CampusView.Paper;   // warm paper (hand-drawn style)
             cam.fieldOfView = 50f;
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 200f;

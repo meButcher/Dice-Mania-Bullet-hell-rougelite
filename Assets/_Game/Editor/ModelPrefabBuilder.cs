@@ -86,6 +86,97 @@ namespace DiceMania.EditorTools
             Debug.Log($"[DiceMania Models] {made} new model prefab(s) in {ModelDir} (existing ones were left as they are).");
         }
 
+        // ------------------------------------------------------------------ hand-drawn cast
+
+        const string InkMeshDir = "Assets/_Game/Art/Meshes/Ink";
+
+        [MenuItem("Dice Mania/Setup/Apply Hand-Drawn Models", priority = 63)]
+        public static void ApplyInkMenu() => ApplyInk();
+
+        /// <summary>CLI: -executeMethod DiceMania.EditorTools.ModelPrefabBuilder.ApplyInkBatch</summary>
+        public static void ApplyInkBatch()
+        {
+            Create();
+            ApplyInk();
+            EditorApplication.Exit(0);
+        }
+
+        /// <summary>
+        /// Puts the hand-drawn models (<see cref="InkModels"/>) into the hero, enemy, boss and prop prefabs. This one does
+        /// replace the prefabs' meshes (the meshes are saved in Art/Meshes/Ink and updated in place on later runs).
+        /// </summary>
+        public static void ApplyInk()
+        {
+            Directory.CreateDirectory(InkMeshDir);
+            var student = InkAsset("Student", InkModels.Student());
+            var blob = InkAsset("Blob", InkModels.Blob());
+            var golem = InkAsset("Golem", InkModels.Golem());
+            var imp = InkAsset("Imp", InkModels.Imp());
+            // The cast: zombies, dolls, school bullies, judgmental uncles and aunties, betrayers and exes (see InkPeople).
+            var zombie = InkAsset("Zombie", InkModels.Zombie(0));
+            var special = new System.Collections.Generic.Dictionary<string, Mesh>
+            {
+                ["grunt"] = zombie,
+                ["fatzombie"] = InkAsset("ZombieBloated", InkModels.Zombie(1)),
+                ["juggernaut"] = InkAsset("ZombieGiant", InkModels.Zombie(2)),
+                ["swarmer"] = InkAsset("Doll", InkModels.Doll(false)),
+                ["splitter"] = InkAsset("DollCursed", InkModels.Doll(true)),
+                ["rusher"] = InkAsset("Bully", InkModels.Bully(false)),
+                ["seniorbully"] = InkAsset("BullySenior", InkModels.Bully(true)),
+                ["brute"] = InkAsset("Uncle", InkModels.Uncle(0)),
+                ["warden"] = InkAsset("UncleLecture", InkModels.Uncle(1)),
+                ["gunner"] = InkAsset("Aunty", InkModels.Aunty(0)),
+                ["spinner"] = InkAsset("AuntyNosy", InkModels.Aunty(1)),
+                ["lancer"] = InkAsset("Betrayer", InkModels.Betrayer(false)),
+                ["reaper"] = InkAsset("Backstabber", InkModels.Betrayer(true)),
+                ["sniper"] = InkAsset("Ex", InkModels.Ex(false)),
+                ["hexer"] = InkAsset("ExToxic", InkModels.Ex(true)),
+                ["croupier"] = InkAsset("Croupier", InkModels.Croupier()),
+                ["snakeeyes"] = InkAsset("SnakeEyes", InkModels.SnakeEyes()),
+                ["thehouse"] = InkAsset("House", InkModels.House()),
+                ["mom"] = InkAsset("Mom", InkModels.Mom()),
+            };
+            int n = 0;
+            n += SetMesh("Player", student) + SetMesh("Clone", student) + SetMesh("Decoy", student);
+            n += SetMesh("Sandal", InkAsset("Sandal", InkModels.Sandal()));
+            n += SetMesh("Gold", InkAsset("Coin", InkModels.Coin()));
+            n += SetMesh("Chest", InkAsset("Chest", InkModels.Chest()));
+            n += SetMesh("Heal", InkAsset("Heart", InkModels.Heart()));
+            GameDatabase.Load();
+            foreach (var e in GameDatabase.Enemies)
+            {
+                var m = special.TryGetValue(e.Id, out var sm) ? sm : e.Shape == ShapeId.Cube ? golem : e.Shape == ShapeId.Diamond ? imp : blob;
+                n += SetMesh(string.IsNullOrEmpty(e.Model) ? "Enemy_" + e.Id : e.Model, m);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[DiceMania Models] Hand-drawn models put into {n} prefab(s).");
+        }
+
+        static Mesh InkAsset(string name, Mesh generated)
+        {
+            string path = InkMeshDir + "/Ink_" + name + ".asset";
+            generated.name = "Ink_" + name;
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing == null) { AssetDatabase.CreateAsset(generated, path); return generated; }
+            EditorUtility.CopySerialized(generated, existing);   // keeps the asset (and every reference to it)
+            Object.DestroyImmediate(generated);
+            EditorUtility.SetDirty(existing);
+            return existing;
+        }
+
+        static int SetMesh(string prefabName, Mesh mesh)
+        {
+            string path = ModelDir + "/" + prefabName + ".prefab";
+            if (!File.Exists(path)) return 0;
+            var root = PrefabUtility.LoadPrefabContents(path);
+            var mf = root.GetComponentInChildren<MeshFilter>();
+            bool found = mf != null;
+            if (found) mf.sharedMesh = mesh;
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            PrefabUtility.UnloadPrefabContents(root);
+            return found ? 1 : 0;
+        }
+
         static Material Mat(string name, string shaderPath, float? streak)
         {
             string path = MatDir + "/" + name + ".mat";

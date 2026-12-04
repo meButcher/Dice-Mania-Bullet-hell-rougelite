@@ -7,14 +7,15 @@ namespace DiceMania.ECS
     /// <summary>
     /// Burst-compatible VFX spawners. Everything goes through an ECB and uses the Particle prefab, so systems and
     /// the managed GameDirector can both call these. Colour convention: opaque meshes = rgb + emission in a;
-    /// additive meshes (Glow / Streak / Ring / Disc) = rgb * a.
+    /// marker meshes (Glow / Streak / Ring / Disc) = rgb + opacity in a (hand-drawn, alpha-blended).
     /// See docs/04_GAME_FEEL.md for the "why" behind each effect.
     /// </summary>
     public static class Fx
     {
+        /// <summary>Every particle goes through here: a pooled one is reused when available (see <see cref="Pool"/>).</summary>
         public static Entity Emit(EntityCommandBuffer ecb, Entity prefab, float2 pos, float2 vel, in Particle p, in Visual v)
         {
-            var e = ecb.Instantiate(prefab);
+            var e = Pool.Take(ecb, prefab);
             ecb.SetComponent(e, new Pos { Value = pos });
             ecb.SetComponent(e, new Vel { Value = vel });
             ecb.SetComponent(e, p);
@@ -165,12 +166,12 @@ namespace DiceMania.ECS
         /// edge, a flash in front and sparks flying off the tip.
         /// </summary>
         public static void Slash(EntityCommandBuffer ecb, Entity prefab, float2 c, float2 dir, float radius, float4 color, bool flip,
-            ref Random rng)
+            ref Random rng, float half = 72f)
         {
             float baseA = SpawnUtil.Angle(dir);
             float sign = flip ? -1f : 1f;
-            const int n = 16;
-            const float half = 72f;
+            half = math.clamp(half, 20f, 180f);   // half the swing width in degrees (180 = a full spin)
+            int n = math.clamp((int)(half / 4.5f), 8, 40);
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)(n - 1);

@@ -10,8 +10,11 @@ namespace DiceMania.ECS
     public struct Vel : IComponentData { public float2 Value; }
     public struct Radius : IComponentData { public float Value; }
 
-    /// <summary>Everything with Pos + Visual is drawn by InstancedRenderSystem.</summary>
-    public struct Visual : IComponentData
+    /// <summary>
+    /// Everything with Pos + an enabled Visual is drawn by InstancedRenderSystem. Enableable so pooled bullets and
+    /// particles can sit hidden in their chunks instead of being destroyed (see <see cref="Pool"/>).
+    /// </summary>
+    public struct Visual : IComponentData, IEnableableComponent
     {
         public byte Mesh;       // ShapeId
         public byte Fx;         // VisualFx flags: extra glow instances drawn with this entity
@@ -19,7 +22,7 @@ namespace DiceMania.ECS
         public float Y;         // height above ground
         public float RotY;      // radians
         public float Spin;      // radians / second
-        public float4 Color;    // opaque: rgb + emission in a; additive meshes: rgb * a
+        public float4 Color;    // opaque: rgb + flat amount in a (>= 0.8 reads unshaded); marker meshes: rgb + opacity in a
         public float Flash;     // 0..1 white hit flash (1 = pure white silhouette)
         public float SquashAmp; // jelly wobble amplitude, set on hits (0 = none)
         public float SquashT;   // seconds since the wobble started
@@ -125,6 +128,13 @@ namespace DiceMania.ECS
         public int SplitCount;
         public float4 BaseColor;
         public float Seed;
+        // Melee attacks (Bruiser slam / Flanker lunge): Windup counts down the telegraph (and the lunge), AttackTimer the cooldown.
+        public float Windup;
+        public float AttackTimer;
+        public float AttackCooldown;
+        public float AttackDamage;
+        public float2 LungeDir;
+        public float Heft;          // knockback taken is divided by this (big, heavy enemies barely budge)
     }
 
     /// <summary>Bullet emitter. Used by enemies, bosses and by the player while copied.</summary>
@@ -169,7 +179,8 @@ namespace DiceMania.ECS
         public const byte Normal = 0, Explode = 1, Copy = 2, Orbit = 3;
     }
 
-    public struct Projectile : IComponentData
+    /// <summary>A player bullet. Disabled = parked in the pool (see <see cref="Pool"/>).</summary>
+    public struct Projectile : IComponentData, IEnableableComponent
     {
         public byte Kind;
         public float Damage;
@@ -185,7 +196,8 @@ namespace DiceMania.ECS
         public float Area;          // explosion radius
     }
 
-    public struct EnemyShot : IComponentData { public float Damage; public float Life; public float Radius; }
+    /// <summary>An enemy bullet. Disabled = parked in the pool (see <see cref="Pool"/>).</summary>
+    public struct EnemyShot : IComponentData, IEnableableComponent { public float Damage; public float Life; public float Radius; }
 
     public static class ZoneFlags
     {
@@ -219,7 +231,8 @@ namespace DiceMania.ECS
 
     public static class ZoneVfx
     {
-        public const byte None = 0, Explosion = 1, Meteor = 2, Frost = 3, Devour = 4, Mend = 5, Aegis = 6, Slash = 7, Sandal = 8;
+        public const byte None = 0, Explosion = 1, Meteor = 2, Frost = 3, Devour = 4, Mend = 5, Aegis = 6, Slash = 7, Sandal = 8,
+            Slam = 9; // an enemy's ground slam: same shockwave as the sandal, no sandal
     }
 
     public struct Orbiter : IComponentData { public float Angle; public float Distance; public float AngularSpeed; }
@@ -287,7 +300,7 @@ namespace DiceMania.ECS
     /// Every short-lived visual: sparks, debris, shells, splats, flashes, shockwaves, thrown corpses, ice spikes.
     /// Height lives in Visual.Y; Vel is the ground-plane velocity, VelY the vertical one.
     /// </summary>
-    public struct Particle : IComponentData
+    public struct Particle : IComponentData, IEnableableComponent
     {
         public float Life;
         public float MaxLife;
@@ -301,6 +314,17 @@ namespace DiceMania.ECS
         public float GrowTo;
         public float Alpha0;
         public ushort Flags;        // PFlags
+    }
+
+    /// <summary>
+    /// Marks an entity that came from the <see cref="Pool"/>: when it dies it is parked (its Visual and its
+    /// Projectile / EnemyShot / Particle are disabled) instead of destroyed, and the next spawn reuses it.
+    /// </summary>
+    public struct Pooled : IComponentData { public byte Kind; }
+
+    public static class PoolKind
+    {
+        public const byte PlayerShot = 0, EnemyShot = 1, Particle = 2, Count = 3;
     }
 
     /// <summary>Tag for static arena props (ground stones, fires, walls).</summary>

@@ -69,20 +69,27 @@ namespace DiceMania.Game
                 foreach (var r in o.Rolls)
                 {
                     if (r.DieIndex >= MaxAbilitySlots || r.DieIndex >= Run.Dice.Count) continue;
+                    int slot = SlotForDie(r.DieIndex); // skips the boss power's slot
+                    if (slot < 0) continue;
                     var fs = Run.Dice[r.DieIndex].Slots[r.SlotIndex];
                     var act = o.Activations.Find(x => x.Face == fs.Face);
                     if (act == null) continue;
                     int lvl = fs.Level + (o.SnakeEyes ? Mathf.RoundToInt(GameDatabase.Cfg("SnakeEyesLevelBonus", 2)) : 0);
-                    picks.Add((r.DieIndex, act, Mathf.Max(lvl, 1)));
+                    picks.Add((slot, act, Mathf.Max(lvl, 1)));
                 }
             }
             else
             {
-                for (int i = 0; i < o.Activations.Count && i < MaxAbilitySlots; i++) picks.Add((i, o.Activations[i], o.Activations[i].Level));
+                for (int i = 0; i < o.Activations.Count && i < MaxAbilitySlots; i++)
+                {
+                    int slot = SlotForDie(i);
+                    if (slot >= 0) picks.Add((slot, o.Activations[i], o.Activations[i].Level));
+                }
             }
 
             for (int i = 0; i < Abilities.Length; i++) Abilities[i] = null;
-            if (picks.Count == 0) { SelectedSlot = 0; SpendAbility(0); return; }
+            RestoreBossAbility();
+            if (picks.Count == 0) { SelectFirstAbility(); UpdateGunStyle(); return; }
             var names = new List<string>();
             foreach (var p in picks)
             {
@@ -91,7 +98,7 @@ namespace DiceMania.Game
                 {
                     Face = f, Level = p.level, Power = p.act.Power * Run.FacePower, Jackpot = p.act.Jackpot,
                     UsesLeft = f.Uses > 0 ? f.Uses + (p.act.Jackpot ? 1 : 0) : -1,
-                    Cooldown = f.CooldownAt(p.level), CooldownLeft = 0f, ReadyPulse = 1f,
+                    Cooldown = AbilityCooldown(f, p.level), CooldownLeft = 0f, ReadyPulse = 1f,
                 };
                 if (f.Id == "copy") Run.CopyLevel = Mathf.Max(Run.CopyLevel, p.level);
                 names.Add(f.Name.ToUpper());
@@ -138,7 +145,7 @@ namespace DiceMania.Game
 
         void SpendAbility(int slot)
         {
-            if (slot >= 0 && slot < Abilities.Length) Abilities[slot] = null;
+            if (slot >= 0 && slot < Abilities.Length && !(slot == Run?.BossSlot && Run.BossPower != null)) Abilities[slot] = null;
             if (Ability == null) SelectFirstAbility();
             UpdateGunStyle();
         }
@@ -333,16 +340,22 @@ namespace DiceMania.Game
             Audio.Play(SfxPlayer.Id.Heavy, 0.05f, 0.45f, 1.3f);
         }
 
-        /// <summary>Melee: a slash arc toward the cursor; the hero lunges into the swing.</summary>
-        void Slash(float2 pp, float2 aim, float dmg, float radius, Color color)
+        /// <summary>
+        /// One melee hit: an arc of <paramref name="arcDeg"/> degrees (360 = all round) toward <paramref name="dir"/>; the hero
+        /// lunges into the swing. Special: "stun" freezes what it hits, "lifesteal" heals a little per hit.
+        /// </summary>
+        void Slash(float2 pp, float2 dir, float dmg, float radius, float arcDeg, float knockback, string special, Color color)
         {
-            float2 dir = SpawnUtil.SafeNormalize(aim - pp, Ecs.AimDir);
+            dir = SpawnUtil.SafeNormalize(dir, Ecs.AimDir);
             meleeFlip = !meleeFlip;
+            bool stun = special == "stun";
+            byte flags = (byte)(ZoneFlags.SingleTick | ZoneFlags.Cone | (stun ? ZoneFlags.Freeze : 0));
             Ecs.SpawnZone(pp + dir * 0.2f, new DamageZone
             {
-                Damage = dmg, Radius = radius, Life = 0.12f, Flags = (byte)(ZoneFlags.SingleTick | ZoneFlags.Cone),
-                Dir = dir, ConeCos = 0.42f, Knockback = 7f, Color = F4(color, 0f), Vfx = ZoneVfx.Slash,
-                VfxFlip = (byte)(meleeFlip ? 1 : 0),
+                Damage = dmg, Radius = radius, Life = 0.12f, Flags = flags, Dir = dir,
+                ConeCos = arcDeg >= 359f ? -1f : Mathf.Cos(arcDeg * 0.5f * Mathf.Deg2Rad),
+                Knockback = knockback, Color = F4(color, 0f), Vfx = ZoneVfx.Slash, VfxFlip = (byte)(meleeFlip ? 1 : 0),
+                FreezeTime = stun ? 0.8f : 0f, Lifesteal = special == "lifesteal" ? 0.06f : 0f,
             });
             Ecs.KickGun(dir);
             Ecs.AddRecoil(dir * 5f);

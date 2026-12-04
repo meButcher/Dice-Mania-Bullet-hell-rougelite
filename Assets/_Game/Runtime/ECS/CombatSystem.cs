@@ -188,7 +188,7 @@ namespace DiceMania.ECS
                     consumed[hit] = 1;
                     hpCur[hit] = 0f;
                     p.Life = 0f;
-                    ecb.DestroyEntity(sEnt[s]);
+                    Pool.Free(ecb, sEnt[s], PoolKind.PlayerShot, SystemAPI.HasComponent<Pooled>(sEnt[s]));
                     sProj[s] = p;
                     continue;
                 }
@@ -196,7 +196,7 @@ namespace DiceMania.ECS
                 {
                     MotionSystem.SpawnExplosion(ecb, pf.Zone, sp, p.Damage, p.Area * stats.Area, p.Knockback);
                     p.Life = 0f;
-                    ecb.DestroyEntity(sEnt[s]);
+                    Pool.Free(ecb, sEnt[s], PoolKind.PlayerShot, SystemAPI.HasComponent<Pooled>(sEnt[s]));
                     sProj[s] = p;
                     continue;
                 }
@@ -227,7 +227,7 @@ namespace DiceMania.ECS
                     if (p.Pierce < 0)
                     {
                         p.Life = 0f;
-                        ecb.DestroyEntity(sEnt[s]);
+                        Pool.Free(ecb, sEnt[s], PoolKind.PlayerShot, SystemAPI.HasComponent<Pooled>(sEnt[s]));
                     }
                 }
                 sProj[s] = p;
@@ -305,6 +305,7 @@ namespace DiceMania.ECS
                             Fx.Sparkles(ecb, pf.Particle, zp, 10, 1f, new float4(1f, 0.85f, 0.4f, 1f), ref rng);
                             break;
                         case ZoneVfx.Sandal:
+                        case ZoneVfx.Slam:
                         {
                             float4 sc = new float4(zo.Color.xyz, 1f);
                             Fx.Shockwave(ecb, pf.Particle, zp, 0.15f, 0.5f, zo.Radius * 1.15f, sc, 0.45f);
@@ -322,7 +323,12 @@ namespace DiceMania.ECS
                             break;
                         }
                         case ZoneVfx.Slash:
-                            Fx.Slash(ecb, pf.Particle, zp, zo.Dir, zo.Radius, new float4(zo.Color.xyz, 1f), zo.VfxFlip != 0, ref rng);
+                        {
+                            // The arc drawn matches the hit: a cone's half angle, a full spin (ConeCos -1, no cone), else the default swing.
+                            float half = (zo.Flags & ZoneFlags.Cone) != 0 ? math.degrees(math.acos(math.clamp(zo.ConeCos, -1f, 1f)))
+                                : zo.ConeCos <= -0.99f ? 180f : 72f;
+                            Fx.Slash(ecb, pf.Particle, zp, zo.Dir, zo.Radius, new float4(zo.Color.xyz, 1f), zo.VfxFlip != 0, ref rng, half);
+                        }
                             break;
                     }
                 }
@@ -440,7 +446,7 @@ namespace DiceMania.ECS
                 if (eaten)
                 {
                     if (eatenFx-- > 0) Fx.Glow(ecb, pf.Particle, bp, 0.6f, 0.8f, new float4(1f, 0.4f, 0.9f, 0.8f), 0.08f);
-                    ecb.DestroyEntity(e);
+                    Pool.Free(ecb, e, PoolKind.EnemyShot, SystemAPI.HasComponent<Pooled>(e));
                     continue;
                 }
                 int shieldHit = -1;
@@ -459,7 +465,7 @@ namespace DiceMania.ECS
                         sv.ValueRW.Flash = 1f;
                     }
                     blocked = true;
-                    ecb.DestroyEntity(e);
+                    Pool.Free(ecb, e, PoolKind.EnemyShot, SystemAPI.HasComponent<Pooled>(e));
                     continue;
                 }
                 float rr = shot.ValueRO.Radius + pr;
@@ -467,7 +473,7 @@ namespace DiceMania.ECS
                 {
                     if (TryHurt(ref pdata, ref php, buffs, armor, shot.ValueRO.Damage, clock.InvulnTime, feel, ref ev, nums, sfx, ppos, bp))
                         hurtThisFrame = true;
-                    ecb.DestroyEntity(e);
+                    Pool.Free(ecb, e, PoolKind.EnemyShot, SystemAPI.HasComponent<Pooled>(e));
                 }
             }
             if (blocked) sfx.Add(new SfxEvent { Id = Sfx.Hit });
@@ -574,7 +580,7 @@ namespace DiceMania.ECS
                     float amp = math.clamp(0.35f + dmgAcc[j] / math.max(1f, h.Max) * 3f, 0.35f, 1f) * (en.Boss != 0 ? 0.35f : 1f);
                     if (vi.SquashT > 0.1f || amp > vi.SquashAmp * 1.2f) { vi.SquashAmp = amp; vi.SquashT = 0f; }
                     eVis[j] = vi;
-                    en.Push += knock[j] * (en.Boss != 0 ? 0.05f : en.Elite != 0 ? 0.4f : 1f);
+                    en.Push += knock[j] * (en.Boss != 0 ? 0.05f : en.Elite != 0 ? 0.4f : 1f) / math.max(1f, en.Heft);
 
                     if (dies || (numBudget > 0 && dmgAcc[j] >= 1f))
                     {

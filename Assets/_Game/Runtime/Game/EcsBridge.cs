@@ -48,6 +48,20 @@ namespace DiceMania.Game
             Prefabs = pf;
             em.SetComponentData(Singleton, pf);
 
+            // Object pool for the most-spawned entities (see ECS/Pool.cs): pooled twins of the bullet / particle prefabs,
+            // pre-warmed so the first big fights reuse parked entities instead of creating them.
+            var pooledShot = MakePrefab(typeof(Pos), typeof(Vel), typeof(Radius), typeof(Visual), typeof(Projectile), typeof(Pooled));
+            var pooledEnemyShot = MakePrefab(typeof(Pos), typeof(Vel), typeof(Visual), typeof(EnemyShot), typeof(Pooled));
+            var pooledParticle = MakePrefab(typeof(Pos), typeof(Vel), typeof(Visual), typeof(Particle), typeof(Pooled));
+            em.SetComponentData(pooledShot, new Pooled { Kind = PoolKind.PlayerShot });
+            em.SetComponentData(pooledEnemyShot, new Pooled { Kind = PoolKind.EnemyShot });
+            em.SetComponentData(pooledParticle, new Pooled { Kind = PoolKind.Particle });
+            Pool.Init(pf.PlayerShot, pooledShot, pf.EnemyShot, pooledEnemyShot, pf.Particle, pooledParticle);
+            Prewarm<Projectile>(pooledShot, (int)GameDatabase.Cfg("PoolPlayerShots", 256));
+            Prewarm<EnemyShot>(pooledEnemyShot, (int)GameDatabase.Cfg("PoolEnemyShots", 384));
+            Prewarm<Particle>(pooledParticle, (int)GameDatabase.Cfg("PoolParticles", 1536));
+            PreloadModels();
+
             enemyQ = em.CreateEntityQuery(ComponentType.ReadOnly<Enemy>(), ComponentType.ReadOnly<Pos>(), ComponentType.ReadOnly<Health>());
             cloneQ = em.CreateEntityQuery(ComponentType.ReadOnly<CloneUnit>());
             decoyQ = em.CreateEntityQuery(ComponentType.ReadOnly<Decoy>(), ComponentType.ReadOnly<Pos>());
@@ -64,6 +78,32 @@ namespace DiceMania.Game
                     typeof(DamageZone), typeof(CloneUnit), typeof(Decoy), typeof(PlayerTag), typeof(PlayerGun),
                 },
             });
+        }
+
+        /// <summary>Create <paramref name="count"/> parked pool entities in one batch (PoolSystem lists them next frame).</summary>
+        void Prewarm<T>(Entity pooledPrefab, int count) where T : unmanaged, IComponentData, IEnableableComponent
+        {
+            if (count <= 0) return;
+            var em = Em;
+            using (var ents = new NativeArray<Entity>(count, Allocator.Temp))
+            {
+                em.Instantiate(pooledPrefab, ents);
+                for (int i = 0; i < ents.Length; i++)
+                {
+                    em.SetComponentEnabled<Visual>(ents[i], false);
+                    em.SetComponentEnabled<T>(ents[i], false);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Load every model up front. Models were loaded the first time something used them, so the first enemy of a new
+        /// type (a wave event, a boss) loaded its prefab and rebuilt its outline mesh mid-fight: a hitch.
+        /// </summary>
+        void PreloadModels()
+        {
+            foreach (var def in GameDatabase.Enemies) EnemyModel(def);
+            foreach (var name in new[] { "Player", "Gun", "Clone", "Decoy", "Missile" }) RenderAssets.ModelId(name, ShapeId.Sphere);
         }
 
         Entity MakePrefab(params ComponentType[] types)
@@ -237,6 +277,9 @@ namespace DiceMania.Game
                 Score = def.Score * (elite ? 5 : 1),
                 SplitDef = GameDatabase.Enemy(def.SplitInto)?.Index ?? -1, SplitCount = def.SplitCount,
                 BaseColor = col, Seed = UnityEngine.Random.value * 100f,
+                // Bruiser / Flanker: FireCooldown = time between slams / lunges, BulletDamage = slam damage, PreferredRange = slam radius.
+                AttackCooldown = math.max(0.8f, def.FireCooldown), AttackTimer = UnityEngine.Random.Range(0.8f, 2f),
+                AttackDamage = def.BulletDamage * dmg, Heft = math.max(1f, size * 0.75f),
             });
             var gun = MakeShooter(def, def.Pattern, dmg);
             gun.Timer = UnityEngine.Random.Range(0.5f, math.max(0.6f, gun.Cooldown));
@@ -253,8 +296,18 @@ namespace DiceMania.Game
         }
 
         /// <summary>The enemy's model: Models/&lt;Model column&gt; or Models/Enemy_&lt;id&gt;, falling back to its Shape.</summary>
-        public static byte EnemyModel(EnemyDef def) =>
-            RenderAssets.ModelId(string.IsNullOrEmpty(def.Model) ? "Enemy_" + def.Id : def.Model, def.Shape);
+        public static byte EnemyModel(EnemyDef def)
+        {
+            if (modelCache.TryGetValue(def, out byte id)) return id;   // no string building per spawn
+            id = RenderAssets.ModelId(string.IsNullOrEmpty(def.Model) ? "Enemy_" + def.Id : def.Model, def.Shape);
+            modelCache[def] = id;
+            return id;
+        }
+
+        static readonly System.Collections.Generic.Dictionary<EnemyDef, byte> modelCache = new System.Collections.Generic.Dictionary<EnemyDef, byte>();
+
+        /// <summary>Forget cached model ids (after a data hot-reload creates new EnemyDefs).</summary>
+        public static void ClearModelCache() => modelCache.Clear();
 
         public static Shooter MakeShooter(EnemyDef def, PatternDef p, float dmgMult)
         {
@@ -312,6 +365,7 @@ namespace DiceMania.Game
                 em.DestroyEntity(ents);
             }
             em.DestroyEntity(enemyShotQ);
+            Pool.ClearFree();
         }
 
         public void MagnetAllPickups()
@@ -326,6 +380,7 @@ namespace DiceMania.Game
         public void ClearRun()
         {
             Em.DestroyEntity(gameplayQ);
+            Pool.ClearFree();
             Player = Entity.Null;
             Em.GetBuffer<DamageNumber>(Singleton).Clear();
             Em.GetBuffer<SpawnRequest>(Singleton).Clear();

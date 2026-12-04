@@ -102,6 +102,30 @@ namespace DiceMania.EditorTools
                     ui.TutorialHint.text = TutorialText;
                     added.Add("tutorial line text (ability keys)");
                 }
+                // Hand-drawn art style: the campus map needs its OpenStreetMap credit on the main menu.
+                if (ui != null && ui.Menu != null && ui.Menu.transform.Find("MapCredit") == null)
+                {
+                    var credit = Txt(BL(ui.Menu.transform, "MapCredit", 20, 34, 760, 22),
+                        "Campus: Rajshahi University. " + DiceMania.Presentation.CampusView.Credit, 13, TextAnchor.MiddleLeft,
+                        new Color(1f, 0.98f, 0.92f), FontStyle.Normal, false);
+                    var ol = credit.gameObject.AddComponent<Outline>();
+                    ol.effectColor = new Color(0.12f, 0.09f, 0.08f, 0.85f);
+                    ol.effectDistance = new Vector2(1.2f, -1.2f);
+                    added.Add("Panel_Menu/MapCredit (OpenStreetMap credit)");
+                }
+                // White HUD text on the light paper ground: give every shadowed label a thin ink outline as well.
+                int inked = 0;
+                foreach (var sh in root.GetComponentsInChildren<Shadow>(true))
+                {
+                    if (sh is Outline || sh.GetComponent<Text>() == null || sh.GetComponent<Outline>() != null) continue;
+                    var ol = sh.gameObject.AddComponent<Outline>();
+                    ol.effectColor = new Color(0.12f, 0.09f, 0.08f, 0.8f);
+                    ol.effectDistance = new Vector2(1.2f, -1.2f);
+                    ol.enabled = sh.enabled;
+                    inked++;
+                }
+                if (inked > 0) added.Add($"ink outlines on {inked} text label(s)");
+                if (ui != null) IsolateDynamicPanels(ui, added);
                 if (added.Count > 0)
                 {
                     EditorUtility.SetDirty(ui);
@@ -341,12 +365,42 @@ namespace DiceMania.EditorTools
             BuildEnd(t, ui);
             var banner = PanelRoot(t, "Panel_Banner").transform;
             ui.Banner = Txt(TC(banner, "Banner", 150, 1280, 50), "", 30, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            IsolateDynamicPanels(ui, null);
 
             var es = new GameObject("EventSystem", typeof(EventSystem));
             es.transform.SetParent(t, false);
             var module = es.AddComponent<InputSystemUIInputModule>();
             module.AssignDefaultActions();
             return go;
+        }
+
+        /// <summary>
+        /// Performance: the panels that change every frame (damage numbers flying around, the screen flash / burst lines,
+        /// the HUD bars and cooldowns) get their own nested Canvas. uGUI rebuilds a canvas's whole batch when anything in it
+        /// moves or changes, so with one big canvas every damage number re-meshed the entire UI each frame (several ms in
+        /// hordes). Nested canvases rebuild alone. Pure-visual panels also stop catching clicks.
+        /// </summary>
+        static void IsolateDynamicPanels(UiRefs ui, System.Collections.Generic.List<string> added)
+        {
+            var root = ui.transform;
+            var fx = root.Find("Panel_ScreenFx");
+            if (Isolate(ui.FloaterLayer != null ? ui.FloaterLayer.gameObject : null, false)) added?.Add("own Canvas on Panel_Floaters");
+            if (Isolate(fx != null ? fx.gameObject : null, false)) added?.Add("own Canvas on Panel_ScreenFx");
+            if (Isolate(ui.Hud, true)) added?.Add("own Canvas on Panel_HUD");
+            int quiet = 0;
+            foreach (var g in new[] { ui.FloaterLayer != null ? ui.FloaterLayer.gameObject : null, fx != null ? fx.gameObject : null })
+                if (g != null)
+                    foreach (var gr in g.GetComponentsInChildren<Graphic>(true))
+                        if (gr.raycastTarget) { gr.raycastTarget = false; quiet++; }
+            if (quiet > 0) added?.Add($"raycasts off on {quiet} effect graphic(s)");
+        }
+
+        static bool Isolate(GameObject go, bool raycast)
+        {
+            if (go == null || go.GetComponent<Canvas>() != null) return false;
+            go.AddComponent<Canvas>();
+            if (raycast && go.GetComponent<GraphicRaycaster>() == null) go.AddComponent<GraphicRaycaster>();
+            return true;
         }
 
         static void BuildScreenFx(Transform t, UiRefs ui)

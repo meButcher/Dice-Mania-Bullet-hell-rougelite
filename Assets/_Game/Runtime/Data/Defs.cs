@@ -13,7 +13,11 @@ namespace DiceMania.Data
     }
 
     public enum WeaponKind { PipShot = 0, Orbit = 1, Cannon = 2, CardFan = 3, ChipRing = 4, Aura = 5, Clones = 6, Mom = 7 }
-    public enum EnemyBehaviour { Chaser = 0, Keeper = 1, Turret = 2, Rusher = 3, Swarm = 4, Boss = 5 }
+    /// <summary>
+    /// Bruiser = heavy melee: walks up and, in reach, winds up and slams the ground (a telegraphed ring that hurts the hero).
+    /// Flanker = the betrayer: circles round behind the hero (away from where they look), flashes, then lunges.
+    /// </summary>
+    public enum EnemyBehaviour { Chaser = 0, Keeper = 1, Turret = 2, Rusher = 3, Swarm = 4, Boss = 5, Bruiser = 6, Flanker = 7 }
     /// <summary>Stream = a tracking cone of bullets (the scream); Sandal = a huge thrown sandal that lands with a shockwave.</summary>
     public enum PatternType { None = 0, Aimed = 1, Spread = 2, Ring = 3, Spiral = 4, Random = 5, Summon = 6, Stream = 7, Sandal = 8 }
     public enum ShopType { FaceUpgrade, NewFace, LoadFace, WeaponUpgrade, Relic, Heal, RollCharge, ExtraDie, Clones }
@@ -44,6 +48,8 @@ namespace DiceMania.Data
     public class FaceDef
     {
         public string Id, Name, Description;
+        public string Boss;         // BossAbilities sheet: the boss whose power this is ("" for dice faces)
+        public bool IsBossPower => !string.IsNullOrEmpty(Boss);
         public Color Color;
         public int MaxLevel, UnlockCost, ShopWeight;
         public float Value, ValuePerLevel, Count, CountPerLevel, Radius, RadiusPerLevel, Duration, DurationPerLevel, HpCost;
@@ -83,6 +89,28 @@ namespace DiceMania.Data
         public int Shell;
         public Color Color;
         public bool IsEvolution => !string.IsNullOrEmpty(EvolvesFrom);
+    }
+
+    public enum Rarity { Common = 0, Uncommon = 1, Rare = 2, Epic = 3, Legendary = 4 }
+
+    /// <summary>
+    /// A melee weapon (MeleeWeapons sheet): what the Melee face swings. Damage / Reach / Cooldown multiply the face's own
+    /// numbers; Arc is the swing width in degrees at Lv 1 (360 = all round); Swings = hits per click; Special = none / stun / lifesteal.
+    /// </summary>
+    public class MeleeWeaponDef
+    {
+        public string Id, Name, Description, Special;
+        public Rarity Rarity;
+        public float Damage, Reach, Arc, Cooldown, Knockback;
+        public int Swings, Weight;
+        public Color Color;
+
+        public static readonly Color[] RarityColors =
+        {
+            new Color(0.72f, 0.72f, 0.72f), new Color(0.36f, 0.84f, 0.36f), new Color(0.31f, 0.64f, 1f),
+            new Color(0.71f, 0.36f, 1f), new Color(1f, 0.71f, 0.24f),
+        };
+        public Color RarityColor => RarityColors[(int)Rarity];
     }
 
     public class PassiveDef

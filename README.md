@@ -17,6 +17,16 @@ mouse), release to dash into it, eat it and become it · 1/2/3 pick level-up car
 **Double / Triple Dice**: level-up cards (from level 6 / 14) and the Forge add a 2nd and 3rd die - one more ability at once each.
 Default die: 1 Bullet · 2 Duplicate (drop a decoy of yourself that pulls enemies in and slashes them; up to 4, then boss forms) ·
 3 Melee · 4 Heal · 5 Devour · 6 Refresh (refills rolls; Morph on the Mimic).
+The hero always faces the mouse (the gun points there too) and hops as they walk.
+**Melee weapons**: the Melee face swings a weapon - you start with a Wooden Ruler; level-up cards offer others by rarity
+(Common → Legendary: Jharu Broom, Umbrella, Cricket Bat, Hockey Stick, Frying Pan (stuns), Bamboo Lathi, Boti Blade (heals),
+Plastic Chair (spin), Headmaster's Cane). Every player level and Melee face level makes the swing longer and wider.
+**Duplicate upgrades** (level-up cards while Duplicate is on your dice): Extra Decoy (up to +4), Ranged Decoys (they shoot
+homing missiles), or Decoys: <enemy> (they take the form of an enemy type you have killed 30 of and fire its attack, or hit
+like it).
+**Boss powers**: beat a boss and choose an ability slot (Q / E / R) for its power - Card Storm (Croupier), Snake Bite (Snake
+Eyes), The House Wins (The House), Sandal Throw (Sandal Mom). It stays in that slot: dice fill the other slots. Beating the
+same boss again levels it up; a different boss's power replaces it.
 Shadow Clones: a passive from level-up cards or the Forge - clones that follow and shoot, up to 5, then they can take the
 form of any enemy you have killed 100 of.
 Touch: left thumb = joystick, tap an ability button = use it (aims at the nearest enemy), tap anywhere else = use the ringed one there,
@@ -51,10 +61,27 @@ Hit flash + squash + slight knockback, gun kick / muzzle flash / recoil / camera
 kills that freeze then get thrown, hit-stop, damage numbers that pop, ability VFX (ice spikes, meteors, shockwaves…).
 Research and the full mapping: [docs/04_GAME_FEEL.md](docs/04_GAME_FEEL.md). Every knob is in the CSV sheets.
 
+## Performance
+Everything that swarms is ECS: enemies, bullets, particles, pickups and zones are entities updated by Burst-compiled systems,
+and collisions use a per-frame spatial hash (no physics engine). Drawing is GPU instancing (`Graphics.RenderMeshInstanced`,
+up to 511 per call, one call per model), so a horde costs a handful of draw calls, not one per enemy.
+- **Object pooling inside ECS** (`ECS/Pool.cs`): player bullets, enemy bullets and particles are never destroyed. A dead one is
+  *parked* (its `Visual` and its `Projectile` / `EnemyShot` / `Particle` are enableable components, switched off: no structural
+  change), `PoolSystem` lists the parked ones each frame and the next spawn reuses one. The pool is pre-warmed at boot
+  (`PoolPlayerShots` / `PoolEnemyShots` / `PoolParticles` in Config.csv).
+- **No per-frame garbage** from gameplay (about 1 KB a frame of HUD text), so the garbage collector does not cause hitches.
+- **Models load at boot**, not when the first enemy of a new type appears mid-fight.
+- **UI**: the panels that change every frame (damage numbers, screen flash, HUD) have their own nested Canvas so they
+  re-mesh alone instead of the whole UI; damage numbers fade through the CanvasRenderer alpha (no text rebuild).
+- Measured with `PerfStressTests` (≈380 enemies, constant fire, abilities, uncapped frame rate): ~1–2.5 ms average frame
+  on the dev PC, the ECS simulation itself ≈0.15 ms, and ~19,000 bullets/particles reused in 15 s with none created.
+
 ## Tests
 - EditMode: dice logic, CSV parsing, sheet validation, spreadsheet round trip (xlsx ↔ CSV, incl. files saved by Excel).
 - PlayMode (`Assets/_Game/Tests/PlayMode`): a bot plays several waves (dice, abilities, Morph, level-ups, Forge, pause, death), a boss wave,
   click-to-use abilities with cooldowns, and a gallery that fires every dice face. Captures go to `Builds/Captures` (or `$DICEMANIA_CAPTURE_DIR`).
+- Perf (`PerfStressTests`): a ~380-enemy horde with the frame rate uncapped; logs frame-time percentiles, the costliest parts of the
+  worst frames and pool reuse (`-testFilter DiceMania.Tests.PerfStressTests`).
 - CLI: `Unity -batchmode -projectPath . -runTests -testPlatform PlayMode -testResults results.xml`
 - Build UI check: `Builds/Win/DiceMania.exe -hudshots <folder>` plays a short scripted run (roll, abilities, cooldown ring,
   Morph, two dice, death), saves HUD screenshots and quits; it uses its own save slot.
@@ -65,11 +92,26 @@ about the screen edge) and escalate with the wave **and your level**: from level
 spawn rate and elite chance grow a little per level (`Level*Growth` in Config), and stronger types (Lancer, Warden, Hexer,
 Juggernaut, Reaper) join from level 10 / 14 / 18 / 22 / 26 (`MinLevel` / `LevelWeight` in the Enemies tab).
 
+The cast is mostly melee, so later waves are a crowd to cut through rather than a screen of bullets: **Zombies**, **School
+Bullies** (dash at you), **Creepy Dolls** (swarm) and **Cursed Dolls** (split into dolls), the heavy **Bloated Zombie**,
+**Judgmental Uncle**, **Lecturing Uncle**, **Senior Bully** and **Zombie Giant** (big, slow, lots of HP, barely knocked back;
+the uncles and zombies wind up a ground slam - a red ring shows where it lands, step out), **Betrayers** and
+**Backstabbers** (circle round behind you, flash, then lunge). The shooters are the **Gossip Aunty**, **Nosy Aunty**,
+**The Ex** and the **Toxic Ex**.
+
+## Art style and arena
+Hand-drawn look (ink outlines, cel shading, pencil hatching, marker-pen effects) on a map of the **Rajshahi University
+central campus**: buildings and ponds are solid, buildings stop bullets. Built from OpenStreetMap data by
+`Tools/Campus/build_campus.py` → see [docs/05_ART_STYLE_AND_CAMPUS.md](docs/05_ART_STYLE_AND_CAMPUS.md).
+
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL.
+
 ## Edit visuals and UI
 - **Models:** every model is a prefab in `Assets/_Game/Resources/Models` (`Player`, `Gun`, `Clone`, `Decoy`, `Missile`,
   `Enemy_<id>`, `EnemyBullet`, `PlayerBullet`, `Xp`, `Gold`, `Heal`, `Chest`, `Shell`, `Sandal`, and `Shape_*` for everything else).
   Change a prefab's mesh, material or scale and the game draws it that way. New enemy in the sheet? Run
-  `Dice Mania → Setup → Create Model Prefabs` (never overwrites existing prefabs).
+  `Dice Mania → Setup → Create Model Prefabs` (never overwrites existing prefabs). `Dice Mania → Setup → Apply Hand-Drawn
+  Models` puts the hand-drawn cast into the prefabs (this one replaces their meshes).
 - **UI:** `Assets/_Game/Resources/UI/GameCanvas.prefab` - a Canvas that scales with the screen (1280x720 reference) with one
   panel per screen: `Panel_HUD` (TopLeft / TopCenter / TopRight / BottomLeft / BottomRight groups, and BottomCenter = the
   ability bar with `Ability_1..3`), `Panel_Menu` (one `Page_*`
@@ -88,14 +130,15 @@ live in Play mode → see [docs/03_DATA_SHEETS.md](docs/03_DATA_SHEETS.md).
 - [02 Design & technical plan](docs/02_DESIGN_AND_TECH_PLAN.md)
 - [03 Data sheets](docs/03_DATA_SHEETS.md)
 - [04 Game feel](docs/04_GAME_FEEL.md)
+- [05 Art style and the campus](docs/05_ART_STYLE_AND_CAMPUS.md)
 
 ## Code map (`Assets/_Game/Runtime`)
 | Folder | |
 |---|---|
 | `Data/` | CSV reader + typed definitions (`GameDatabase`) |
-| `ECS/` | Components and Burst systems: Player, Weapon, Enemy, Motion, Combat (spatial hash) |
-| `Presentation/` | Procedural meshes, `InstancedRenderSystem` (RenderMeshInstanced, WebGL2-safe), camera, procedural SFX, `DiceView` (the 3D HUD dice) |
-| `Game/` | `GameDirector` (state machine, waves, dice, abilities + cooldowns, Morph, level-ups, Dice Forge), run state, meta save, ECS bridge |
+| `ECS/` | Components and Burst systems: Player, Weapon, Enemy, Motion, Combat (spatial hash), Obstacle (campus walls), `Pool` (bullet / particle pooling) |
+| `Presentation/` | Procedural meshes, `InkMesh` / `InkModels` + `InkPeople` (the hand-drawn cast), `CampusView` (the campus arena), `InstancedRenderSystem` (RenderMeshInstanced, WebGL2-safe), camera, procedural SFX, `DiceView` (the 3D HUD dice) |
+| `Game/` | `GameDirector` (state machine, waves, dice, abilities + cooldowns, Morph, level-ups, Dice Forge; `GameDirector.Powers` = boss powers, melee weapons, Duplicate upgrades), run state, meta save, ECS bridge |
 | `UI/` | `GameUI` binds the authored canvas prefab through `UiRefs` (HUD laid out like the original, menus, level-up, Forge, pause, end) |
 
 Editor (`Assets/_Game/Editor`): `DataWorkbook` + `SheetIO` (the spreadsheet sync), `UiPrefabBuilder` and `ModelPrefabBuilder` (create the UI / model prefabs once), builds, project setup.

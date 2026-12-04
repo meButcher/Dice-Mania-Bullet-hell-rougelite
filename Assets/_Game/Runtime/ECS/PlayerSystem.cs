@@ -12,6 +12,13 @@ namespace DiceMania.ECS
     {
         Random rng;
 
+        static float LerpAngle(float a, float b, float t)
+        {
+            float d = b - a;
+            d -= math.PI * 2f * math.round(d / (math.PI * 2f)); // shortest way round
+            return a + d * t;
+        }
+
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
@@ -91,6 +98,15 @@ namespace DiceMania.ECS
 
                 ref var v = ref vis.ValueRW;
                 v.Fx = 0;
+                // Face the cursor: snap most of the way within a few frames (reads as instant, without popping).
+                float2 aim = pd.ValueRO.AimDir;
+                float yaw = -math.atan2(aim.y, aim.x);
+                v.RotY = LerpAngle(v.RotY, yaw, 1f - math.exp(-30f * dt));
+                v.Heading = v.RotY;
+                // Walking: a quick hop and squash per step, so the hero never looks frozen while moving.
+                bool walking = ml > 0.1f;
+                float stepPhase = clock.Time * 13f;
+                float hop = walking ? math.abs(math.sin(stepPhase)) : 0f;
                 if (copied)
                 {
                     c.Time = math.max(0f, c.Time - dt);
@@ -125,11 +141,11 @@ namespace DiceMania.ECS
                     {
                         v.Mesh = c.Mesh;
                         v.Scale = new float3(c.Size);
-                        v.Y = c.Size * 0.5f;
+                        v.Y = c.Size * 0.5f + hop * c.Size * 0.08f;
                         // Blink during the last 2 seconds as a warning.
                         bool blink = c.Time < 2f && math.frac(c.Time * 4f) < 0.5f;
                         v.Color = blink ? pd.ValueRO.BaseColor : c.Color;
-                        v.Spin = c.Mesh == (byte)ShapeId.Cube ? 1.5f : 0f;
+                        v.Spin = 0f;
                     }
 
                     if (c.Gun.Pattern != (byte)PatternType.None)
@@ -150,8 +166,9 @@ namespace DiceMania.ECS
                 else
                 {
                     v.Mesh = pd.ValueRO.HeroMesh;
-                    v.Scale = new float3(heroSize);
-                    v.Y = clock.PlayerRadius;
+                    float sq = walking ? 0.07f * (hop - 0.5f) : 0.025f * math.sin(clock.Time * 3f); // idle: breathing
+                    v.Scale = new float3(heroSize * (1f - sq * 0.5f), heroSize * (1f + sq), heroSize * (1f - sq * 0.5f));
+                    v.Y = clock.PlayerRadius + hop * heroSize * 0.14f;
                     v.Spin = 0f;
                     bool invuln = pd.ValueRO.InvulnTimer > 0f || buffs.Invuln > 0f;
                     bool blink = pd.ValueRO.InvulnTimer > 0f && math.frac(pd.ValueRO.InvulnTimer * 10f) < 0.5f;

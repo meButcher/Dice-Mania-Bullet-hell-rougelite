@@ -24,7 +24,7 @@ namespace DiceMania.ECS
         public static Entity PlayerShot(EntityCommandBuffer ecb, Entity prefab, float2 pos, float2 dir, Projectile p,
             byte mesh, float size, float4 color)
         {
-            var e = ecb.Instantiate(prefab);
+            var e = Pool.Take(ecb, prefab);
             ecb.SetComponent(e, new Pos { Value = pos });
             ecb.SetComponent(e, new Vel { Value = dir * p.Speed });
             ecb.SetComponent(e, p);
@@ -41,7 +41,7 @@ namespace DiceMania.ECS
         public static void EnemyShot(EntityCommandBuffer ecb, Entity prefab, float2 pos, float2 dir, float speed, float damage,
             float life, float size, float4 color)
         {
-            var e = ecb.Instantiate(prefab);
+            var e = Pool.Take(ecb, prefab);
             ecb.SetComponent(e, new Pos { Value = pos });
             ecb.SetComponent(e, new Vel { Value = dir * speed });
             ecb.SetComponent(e, new EnemyShot { Damage = damage, Life = life, Radius = size * 0.5f });
@@ -130,6 +130,22 @@ namespace DiceMania.ECS
             });
             ecb.SetComponent(z, new Visual { Mesh = (byte)ShapeId.Ring, Scale = new float3(radius * 2f, 1f, radius * 2f), Y = 0.05f, Color = new float4(color.xyz, 0.4f) });
             Fx.ThrownSandal(ecb, pf.Particle, from, to, flight, math.clamp(radius * 0.55f, 1.2f, 4f), new float4(color.xyz, 0.35f));
+        }
+
+        /// <summary>
+        /// A heavy enemy's ground slam: a pulsing ring for <paramref name="delay"/> seconds (the telegraph - step out of it),
+        /// then a shockwave that hurts the hero inside <paramref name="radius"/>.
+        /// </summary>
+        public static void Slam(EntityCommandBuffer ecb, in Prefabs pf, float2 at, float radius, float delay, float playerDamage, float4 color)
+        {
+            var z = ecb.Instantiate(pf.Zone);
+            ecb.SetComponent(z, new Pos { Value = at });
+            ecb.SetComponent(z, new DamageZone
+            {
+                Damage = 0f, Radius = radius, Delay = delay, Life = 0.3f, Interval = 1f, Timer = 0f, Flags = ZoneFlags.SingleTick,
+                Color = new float4(color.xyz, 0.45f), Vfx = ZoneVfx.Slam, PlayerDamage = playerDamage,
+            });
+            ecb.SetComponent(z, new Visual { Mesh = (byte)ShapeId.Ring, Scale = new float3(radius * 2f, 1f, radius * 2f), Y = 0.05f, Color = new float4(color.xyz, 0.4f) });
         }
 
         /// <summary>Flight time of a thrown sandal: farther throws take longer (0.7 - 1.6 s).</summary>

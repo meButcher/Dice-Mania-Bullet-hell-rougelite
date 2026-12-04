@@ -282,9 +282,11 @@ namespace DiceMania.Game
                     Show(t, true);
                     float life = f.Life > 0f ? f.Life : 0.8f;
                     var c = f.Color;
-                    c.a = 1f - Mathf.Clamp01((f.Age - life * 0.6f) / (life * 0.4f));
+                    c.a = 1f;
                     t.fontSize = Mathf.RoundToInt(15 * f.Size);
                     Set(t, f.Text, c);
+                    // Fade on the CanvasRenderer: changing the colour would re-mesh the text every frame.
+                    t.canvasRenderer.SetAlpha(1f - Mathf.Clamp01((f.Age - life * 0.6f) / (life * 0.4f)));
                     float pop = 1f + f.Pop * Mathf.Max(0f, 1f - f.Age / 0.12f);
                     t.rectTransform.position = new Vector3(sp.x, sp.y, 0f);
                     t.rectTransform.localScale = new Vector3(pop, pop, 1f);
@@ -719,7 +721,7 @@ namespace DiceMania.Game
 
         void UpdateLevelUp()
         {
-            Set(ui.LevelUpTitle, D.LevelUpIsChest ? "TREASURE CHEST!" : "LEVEL UP!");
+            Set(ui.LevelUpTitle, D.LevelUpHeading);
             int n = Mathf.Min(D.LevelOffers.Count, ui.OfferCards.Length);
             float cw = ui.OfferCards[0].Root.GetComponent<RectTransform>().sizeDelta.x, gap = 20f;
             for (int i = 0; i < ui.OfferCards.Length; i++)
@@ -736,6 +738,7 @@ namespace DiceMania.Game
                 Set(card.Footer, $"[{i + 1}]");
             }
             int cost = Mathf.RoundToInt(GameDatabase.Cfg("LevelUpRerollRollCost", 1));
+            Show(ui.LevelUpReroll.Button.gameObject, !D.ChoosingBossSlot);
             Set(ui.LevelUpReroll.Label, $"Reroll ({cost} dice roll, {D.Run.RollsLeft} left)");
             ui.LevelUpReroll.Button.interactable = D.CanRerollLevelUp;
         }
