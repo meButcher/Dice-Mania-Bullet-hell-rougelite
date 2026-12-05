@@ -17,6 +17,8 @@ namespace DiceMania.Game
         public EntityManager Em => World.DefaultGameObjectInjectionWorld.EntityManager;
         public Entity Singleton { get; private set; }
         public Entity Player { get; private set; }
+        /// <summary>The current hero's model (also worn by its clones and decoys); 0 = not spawned yet.</summary>
+        public byte HeroMesh { get; private set; }
         public Prefabs Prefabs { get; private set; }
 
         EntityQuery enemyQ, cloneQ, decoyQ, gameplayQ, enemyShotQ, decorQ, orbiterQ, auraQ, pickupQ;
@@ -167,7 +169,10 @@ namespace DiceMania.Game
             var col = new float4(ch.Color.r, ch.Color.g, ch.Color.b, 0.5f);
             em.SetComponentData(Player, new Pos { Value = float2.zero });
             em.SetComponentData(Player, new Radius { Value = r });
-            byte hero = RenderAssets.ModelId("Player", ShapeId.Sphere);
+            // Each hero has its own figure (Models/Hero_<id>); the plain student (Models/Player) if it is missing.
+            byte hero = RenderAssets.ModelId("Hero_" + ch.Id, (ShapeId)255);
+            if (hero == 255) hero = RenderAssets.ModelId("Player", ShapeId.Sphere);
+            HeroMesh = hero;
             em.SetComponentData(Player, new Visual { Mesh = hero, Scale = new float3(r * 2), Y = r, Color = col });
             em.SetComponentData(Player, new Health { Value = maxHp, Max = maxHp });
             em.SetComponentData(Player, new PlayerData { Speed = ch.MoveSpeed, AimDir = new float2(1, 0), BaseColor = col, HeroMesh = hero });
@@ -316,7 +321,7 @@ namespace DiceMania.Game
             {
                 Pattern = (byte)p.Type, Count = p.Count, Spread = p.Spread, Spin = p.Spin,
                 BulletSpeed = def.BulletSpeed * p.SpeedMult, Damage = def.BulletDamage * dmgMult,
-                Cooldown = p.Cooldown > 0f ? p.Cooldown : def.FireCooldown,
+                Cooldown = p.Cooldown > 0f ? p.Cooldown : def.FireCooldown > 0.05f ? def.FireCooldown : FallbackCooldown(p.Type),
                 Bursts = math.max(1, p.Bursts), BurstInterval = p.BurstInterval, Range = def.Range,
                 SummonDef = GameDatabase.Enemy(p.SummonEnemy)?.Index ?? -1,
             };
@@ -324,6 +329,21 @@ namespace DiceMania.Game
             if (p.Type == PatternType.Sandal) { s.Damage *= GameDatabase.Cfg("SandalDamageMult", 2f); s.Range = math.max(s.Range, 26f); }
             if (p.Type == PatternType.Stream) s.Damage *= GameDatabase.Cfg("StreamDamageMult", 0.5f);
             return s;
+        }
+
+        /// <summary>
+        /// Rate of fire when neither the pattern nor the enemy sets one (enemies that never shoot, like the Cursed Doll,
+        /// still have a pattern to copy with Morph / clones / decoys). Without this the gun would fire every frame.
+        /// </summary>
+        public static float FallbackCooldown(PatternType t)
+        {
+            switch (t)
+            {
+                case PatternType.Aimed: return GameDatabase.Cfg("FallbackCooldownAimed", 0.5f);
+                case PatternType.Spread: return GameDatabase.Cfg("FallbackCooldownSpread", 0.8f);
+                case PatternType.Spiral: return 0.2f;
+                default: return GameDatabase.Cfg("FallbackCooldownRing", 1f);
+            }
         }
 
         /// <summary>Finds the first living boss. Returns false if none.</summary>
@@ -647,7 +667,7 @@ namespace DiceMania.Game
                     em.SetComponentData(e, cu);
                     float size = form != null ? math.clamp(form.Size, 0.7f, 1.6f) * 0.8f : 0.75f;
                     var v = fresh ? new Visual { SquashAmp = 1f } : em.GetComponentData<Visual>(e);
-                    v.Mesh = form != null ? EnemyModel(form) : RenderAssets.ModelId("Clone", ShapeId.Sphere);
+                    v.Mesh = form != null ? EnemyModel(form) : HeroMesh != 0 ? HeroMesh : RenderAssets.ModelId("Clone", ShapeId.Sphere);
                     v.Scale = new float3(size);
                     v.Y = size * 0.5f;
                     v.Color = form != null ? new float4(form.Color.r, form.Color.g, form.Color.b, 0.55f) : new float4(heroColor.xyz, 0.6f);

@@ -104,6 +104,32 @@ namespace DiceMania.Game
             yield return Wait(1.2f);
             yield return Shot("menu");
 
+            // The codex pages: heroes, a boss in the bestiary, an ability with its levels.
+            var cx = FindFirstObjectByType<UiRefs>();
+            if (cx != null && cx.HeroesButton != null && cx.HeroesButton.Button != null && cx.CodexHeroes.Root != null)
+            {
+                cx.HeroesButton.Button.onClick.Invoke();
+                yield return Wait(0.4f);
+                yield return Shot("codex_heroes");
+                cx.BestiaryButton.Button.onClick.Invoke();
+                int mom = CodexText.Bestiary().FindIndex(x => x.Def is EnemyDef e && e.Id == "mom");
+                if (mom >= 0 && mom < cx.CodexBestiary.Entries.Length) cx.CodexBestiary.Entries[mom].Button.Button.onClick.Invoke();
+                yield return Wait(0.4f);
+                yield return Shot("codex_bestiary_boss");
+                int brute = CodexText.Bestiary().FindIndex(x => x.Def is EnemyDef e && e.Id == "brute");
+                if (brute >= 0 && brute < cx.CodexBestiary.Entries.Length) cx.CodexBestiary.Entries[brute].Button.Button.onClick.Invoke();
+                yield return Wait(0.4f);
+                yield return Shot("codex_bestiary_enemy");
+                cx.AbilitiesButton.Button.onClick.Invoke();
+                int melee = CodexText.Abilities().FindIndex(x => x.Def is FaceDef f && f.Id == "melee");
+                if (melee >= 0 && melee < cx.CodexAbilities.Entries.Length) cx.CodexAbilities.Entries[melee].Button.Button.onClick.Invoke();
+                yield return Wait(0.4f);
+                yield return Shot("codex_abilities");
+                cx.BackButtons[0].Button.onClick.Invoke();
+                yield return Wait(0.3f);
+                yield return Shot("menu_with_codex");
+            }
+
             GameInput.Bot = Bot;
             mouse = new Vector2(Screen.width * 0.62f, Screen.height * 0.55f);
             d.StartRun(GameDatabase.Characters[0]);

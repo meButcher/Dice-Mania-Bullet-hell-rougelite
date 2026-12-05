@@ -16,16 +16,26 @@ namespace DiceMania.Presentation
         static readonly Color Grey = Paint(0.62f, 0.6f, 0.58f);
         static readonly Color Steel = Paint(0.86f, 0.88f, 0.9f);
 
+        /// <summary>Hip height of the last <see cref="Legs"/> call: <see cref="Feet"/> swing with the legs from there.</summary>
+        static float hipY = -0.2f;
+
         static void Legs(InkMesh m, float top, float gap, float r, Color c)
         {
+            hipY = top;
             for (int s = -1; s <= 1; s += 2)
+            {
+                m.SetLimb(s < 0 ? InkMesh.LegL : InkMesh.LegR, top);
                 m.Cylinder(new Vector3(0.02f, -0.46f, s * gap * 0.5f), new Vector3(0f, top, s * gap * 0.5f), r, r * 1.1f, c, 8);
+            }
+            m.Body();
         }
 
         static void Arm(InkMesh m, Vector3 shoulder, Vector3 hand, float r, Color sleeve, Color skin)
         {
+            m.SetLimb(shoulder.z < 0f ? InkMesh.ArmL : InkMesh.ArmR, shoulder.y);
             m.Cylinder(shoulder, Vector3.Lerp(shoulder, hand, 0.82f), r, r * 0.85f, sleeve, 8);
             m.Sphere(hand, r * 0.95f, skin, 1);
+            m.Body();
         }
 
         static void Glasses(InkMesh m, float x, float y, float gap, float r)
@@ -49,8 +59,8 @@ namespace DiceMania.Presentation
             var m = new InkMesh();
             bool bloated = kind == 1, hulk = kind == 2;
             float bw = bloated ? 0.34f : hulk ? 0.3f : 0.21f;
-            Feet(m, 0.05f, 0.28f, 0.09f, Shoe);
             Legs(m, -0.12f, 0.24f, hulk ? 0.1f : 0.075f, Pants);
+            Feet(m, 0.05f, 0.28f, 0.09f, Shoe);
             m.Ellipsoid(new Vector3(0f, hulk ? 0.03f : 0f, 0f), new Vector3(bw * 0.95f, hulk ? 0.28f : 0.24f, bw + 0.03f), Tint, 2, null, 0.06f, 5); // torn shirt
             m.Box(new Vector3(bw * 0.8f, -0.12f, 0.06f), new Vector3(0.06f, 0.1f, 0.08f), TintDark(0.55f), Rot(0, 0, 20));        // rip
             m.Box(new Vector3(bw * 0.75f, 0.06f, -0.08f), new Vector3(0.05f, 0.06f, 0.1f), ZombieSkin, Rot(20, 0, 0));           // skin through a hole
@@ -125,8 +135,8 @@ namespace DiceMania.Presentation
         {
             var m = new InkMesh();
             float w = senior ? 0.3f : 0.25f;
-            Feet(m, 0.05f, 0.3f, 0.1f, Paint(0.92f, 0.92f, 0.9f));                                                       // sneakers
             Legs(m, -0.14f, 0.26f, senior ? 0.09f : 0.08f, Paint(0.22f, 0.3f, 0.5f));                                      // jeans
+            Feet(m, 0.05f, 0.3f, 0.1f, Paint(0.92f, 0.92f, 0.9f));                                                       // sneakers
             m.Ellipsoid(new Vector3(0f, 0.02f, 0f), new Vector3(w * 0.85f, 0.25f, w + 0.04f), Tint, 2);                      // jacket
             m.Box(new Vector3(w * 0.82f, 0.0f, 0f), new Vector3(0.02f, 0.36f, 0.12f), White);                              // t-shirt
             if (senior)
@@ -163,8 +173,8 @@ namespace DiceMania.Presentation
         public static Mesh Uncle(int kind = 0)
         {
             var m = new InkMesh();
-            Feet(m, 0.05f, 0.26f, 0.09f, Paint(0.4f, 0.28f, 0.2f));                                                       // sandals
             Legs(m, -0.3f, 0.22f, 0.07f, White);                                                                            // pyjama
+            Feet(m, 0.05f, 0.26f, 0.09f, Paint(0.4f, 0.28f, 0.2f));                                                       // sandals
             m.Cylinder(new Vector3(0, -0.36f, 0), new Vector3(0, 0.12f, 0), 0.29f, 0.24f, Tint, 14);                       // long panjabi
             m.Ellipsoid(new Vector3(0.08f, -0.06f, 0f), new Vector3(0.28f, 0.25f, 0.28f), Tint, 2);                        // pot belly
             m.Box(new Vector3(0.33f, 0.04f, 0f), new Vector3(0.02f, 0.18f, 0.05f), TintLight(0.6f));                       // placket
@@ -273,8 +283,8 @@ namespace DiceMania.Presentation
         public static Mesh Ex(bool toxic = false)
         {
             var m = new InkMesh();
-            Feet(m, 0.05f, 0.24f, 0.08f, Paint(0.15f, 0.12f, 0.12f));
             Legs(m, -0.12f, 0.2f, 0.065f, Paint(0.18f, 0.18f, 0.22f));
+            Feet(m, 0.05f, 0.24f, 0.08f, Paint(0.15f, 0.12f, 0.12f));
             m.Ellipsoid(new Vector3(0f, 0.02f, 0f), new Vector3(0.18f, 0.22f, 0.21f), Tint, 2);                            // top
             m.Box(new Vector3(0.0f, -0.16f, 0f), new Vector3(0.34f, 0.06f, 0.4f), TintDark(0.7f));                         // belt
             var heart = Paint(0.92f, 0.25f, 0.35f);

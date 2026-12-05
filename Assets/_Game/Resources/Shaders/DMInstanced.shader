@@ -37,6 +37,7 @@ Shader "DiceMania/Instanced"
                 float4 color : COLOR;
                 float2 uv0 : TEXCOORD0;
                 float2 uv1 : TEXCOORD1;
+                float2 limb : TEXCOORD2;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct v2f
@@ -50,12 +51,14 @@ Shader "DiceMania/Instanced"
 
             UNITY_INSTANCING_BUFFER_START(Props)
                 UNITY_DEFINE_INSTANCED_PROP(float4, _Color)
+                UNITY_DEFINE_INSTANCED_PROP(float4, _Walk)
             UNITY_INSTANCING_BUFFER_END(Props)
 
             v2f vert (appdata v)
             {
                 v2f o;
                 UNITY_SETUP_INSTANCE_ID(v);
+                v.vertex.xyz = dmWalk(v.vertex.xyz, v.limb, UNITY_ACCESS_INSTANCED_PROP(Props, _Walk));
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 float4 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _Color);
@@ -116,6 +119,7 @@ Shader "DiceMania/Instanced"
             {
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
+                float2 limb : TEXCOORD2;
                 float3 smoothN : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -128,12 +132,14 @@ Shader "DiceMania/Instanced"
 
             UNITY_INSTANCING_BUFFER_START(Props)
                 UNITY_DEFINE_INSTANCED_PROP(float4, _Color)
+                UNITY_DEFINE_INSTANCED_PROP(float4, _Walk)
             UNITY_INSTANCING_BUFFER_END(Props)
 
             v2f vert (appdata v)
             {
                 v2f o;
                 UNITY_SETUP_INSTANCE_ID(v);
+                v.vertex.xyz = dmWalk(v.vertex.xyz, v.limb, UNITY_ACCESS_INSTANCED_PROP(Props, _Walk));
                 float3 sn = dot(v.smoothN, v.smoothN) > 0.01 ? v.smoothN : v.normal;
                 float3 wn = normalize(UnityObjectToWorldNormal(sn));
                 float4 wp = mul(unity_ObjectToWorld, v.vertex);

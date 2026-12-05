@@ -17,43 +17,47 @@ namespace DiceMania.Game
         // ================================================================== boss powers
 
         readonly List<EnemyDef> pendingBossPowers = new List<EnemyDef>();
-        FaceDef bossChoice;                 // the power being placed while the level-up panel shows the slot cards
-        ActiveAbility bossAbility;          // lives in Abilities[Run.BossSlot]; kept across dice rolls (and its cooldown with it)
+        FaceDef bossChoice;                 // a 4th power waiting for a slot while the level-up panel shows "replace" cards
 
-        /// <summary>Level-up panel heading (the boss-power slot choice reuses the panel).</summary>
+        /// <summary>Level-up panel heading (the boss-power replace choice reuses the panel).</summary>
         public string LevelUpHeading => bossChoice != null ? "BOSS POWER: " + bossChoice.Name.ToUpper()
             : LevelUpIsChest ? "TREASURE CHEST!" : "LEVEL UP!";
 
-        /// <summary>True while the level-up panel is asking where to put a boss power (no reroll).</summary>
+        /// <summary>True while the level-up panel is asking which boss power to replace (no reroll).</summary>
         public bool ChoosingBossSlot => bossChoice != null;
 
         void ResetPowers()
         {
             pendingBossPowers.Clear();
             bossChoice = null;
-            bossAbility = null;
             swingsLeft = 0;
             cardStormLeft = 0f;
             houseRingTimer = -1f;
         }
 
-        /// <summary>A boss died: its power is offered for a slot (or levels up if you already carry it).</summary>
+        /// <summary>
+        /// A boss died: its power goes into the first free boss slot (Z / X / C), or levels up if you already carry it.
+        /// With all three full, the level-up panel asks which one to replace.
+        /// </summary>
         void QueueBossPower(EnemyDef boss)
         {
             if (Run == null || boss == null) return;
             var f = GameDatabase.BossPowerOf(boss.Id);
             if (f == null) return;
-            if (Run.BossPower == f)
+            int have = System.Array.IndexOf(Run.BossPowers, f);
+            if (have >= 0)
             {
-                if (Run.BossPowerLevel < f.MaxLevel) Run.BossPowerLevel++;
-                MakeBossAbility();
-                ShowBanner(f.Name.ToUpper() + " Lv " + Run.BossPowerLevel, f.Color, 2.5f);
+                if (Run.BossPowerLevels[have] < f.MaxLevel) Run.BossPowerLevels[have]++;
+                MakeBossAbility(have);
+                ShowBanner(f.Name.ToUpper() + " Lv " + Run.BossPowerLevels[have], f.Color, 2.5f);
                 return;
             }
+            int free = System.Array.IndexOf(Run.BossPowers, null);
+            if (free >= 0) { PlaceBossPower(f, free); return; }
             if (!pendingBossPowers.Contains(boss)) pendingBossPowers.Add(boss);
         }
 
-        /// <summary>Test / debug hook: beat a boss's power into slot <paramref name="slot"/> straight away.</summary>
+        /// <summary>Test / debug hook: put a boss's power into boss slot <paramref name="slot"/> (0..2 = Z / X / C) straight away.</summary>
         public void DebugSetBossPower(string bossId, int slot)
         {
             var f = GameDatabase.BossPowerOf(bossId);
@@ -61,73 +65,51 @@ namespace DiceMania.Game
             PlaceBossPower(f, slot);
         }
 
-        void PlaceBossPower(FaceDef f, int slot)
+        /// <summary>Test / debug hook: as if the boss <paramref name="bossId"/> had just been beaten (its power only).</summary>
+        public void DebugBeatBoss(string bossId) => QueueBossPower(GameDatabase.Enemy(bossId));
+
+        /// <summary>The ability slot index (in <see cref="Abilities"/>) of boss slot <paramref name="b"/>.</summary>
+        public static int BossAbilitySlot(int b) => MaxAbilitySlots + b;
+
+        void PlaceBossPower(FaceDef f, int b)
         {
-            if (Run.BossSlot >= 0 && Run.BossSlot != slot) Abilities[Run.BossSlot] = null;
-            Run.BossPower = f;
-            Run.BossPowerLevel = 1;
-            Run.BossSlot = Mathf.Clamp(slot, 0, MaxAbilitySlots - 1);
-            MakeBossAbility();
-            SelectSlot(Run.BossSlot);
-            ShowBanner($"{f.Name.ToUpper()} ON {SlotKeys[Run.BossSlot]}  -  it stays there, dice no longer change this slot", f.Color, 3f);
+            b = Mathf.Clamp(b, 0, BossSlots - 1);
+            Run.BossPowers[b] = f;
+            Run.BossPowerLevels[b] = 1;
+            Abilities[BossAbilitySlot(b)] = null;
+            MakeBossAbility(b);
+            ShowBanner($"BOSS POWER: {f.Name.ToUpper()} ON {SlotKeys[BossAbilitySlot(b)]}", f.Color, 3f);
         }
 
-        void MakeBossAbility()
+        void MakeBossAbility(int b)
         {
-            var f = Run.BossPower;
-            if (f == null || Run.BossSlot < 0) { bossAbility = null; return; }
-            float left = bossAbility != null && bossAbility.Face == f ? bossAbility.CooldownLeft : 0f;
-            bossAbility = new ActiveAbility
+            int slot = BossAbilitySlot(b);
+            var f = Run.BossPowers[b];
+            if (f == null) { Abilities[slot] = null; return; }
+            var old = Abilities[slot];
+            float left = old != null && old.Face == f ? old.CooldownLeft : 0f;
+            int lvl = Mathf.Max(1, Run.BossPowerLevels[b]);
+            Abilities[slot] = new ActiveAbility
             {
-                Face = f, Level = Run.BossPowerLevel, Power = Run.FacePower, UsesLeft = -1,
-                Cooldown = f.CooldownAt(Run.BossPowerLevel) * Run.CooldownMult, CooldownLeft = left, ReadyPulse = 1f,
+                Face = f, Level = lvl, Power = Run.FacePower, UsesLeft = -1,
+                Cooldown = f.CooldownAt(lvl) * Run.CooldownMult, CooldownLeft = left, ReadyPulse = 1f,
             };
-            Abilities[Run.BossSlot] = bossAbility;
-        }
-
-        /// <summary>Puts the boss power back into its slot (after the dice rewrote the others).</summary>
-        void RestoreBossAbility()
-        {
-            if (Run == null || Run.BossSlot < 0 || Run.BossPower == null) return;
-            if (bossAbility == null || bossAbility.Face != Run.BossPower) MakeBossAbility();
-            Abilities[Run.BossSlot] = bossAbility;
-        }
-
-        /// <summary>Which ability slot die <paramref name="die"/> fills: slots in order, skipping the boss power's slot. -1 = none left.</summary>
-        int SlotForDie(int die)
-        {
-            int k = 0;
-            for (int s = 0; s < MaxAbilitySlots; s++)
-            {
-                if (s == Run.BossSlot && Run.BossPower != null) continue;
-                if (k == die) return s;
-                k++;
-            }
-            return -1;
         }
 
         void BuildBossSlotOffers()
         {
             var f = bossChoice;
             string desc = f.Describe(1);
-            for (int s = 0; s < MaxAbilitySlots; s++)
+            for (int b = 0; b < BossSlots; b++)
             {
-                var cur = Abilities[s];
-                string now = s == Run.BossSlot && Run.BossPower != null ? $"Replaces your {Run.BossPower.Name}."
-                    : cur != null ? $"Now: {cur.Face.Name} (die {DieForSlot(s) + 1}) - that die then fills the next free slot."
-                    : "An empty slot.";
+                var cur = Run.BossPowers[b];
+                string now = cur != null ? $"Replaces your {cur.Name} (Lv {Run.BossPowerLevels[b]})." : "An empty boss slot.";
                 LevelOffers.Add(new Offer
                 {
-                    Type = OfferType.BossSlot, Slot = s, Face = f, Title = $"Put it on {SlotKeys[s]}",
+                    Type = OfferType.BossSlot, Slot = b, Face = f, Title = $"Put it on {SlotKeys[BossAbilitySlot(b)]}",
                     Body = desc + "\n" + now, Tag = "BOSS POWER", Color = f.Color,
                 });
             }
-        }
-
-        int DieForSlot(int slot)
-        {
-            for (int d = 0; d < MaxAbilitySlots; d++) if (SlotForDie(d) == slot) return d;
-            return slot;
         }
 
         // ------------------------------------------------------------------ boss power effects

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using DiceMania.Data;
 using DiceMania.ECS;
 using DiceMania.Presentation;
@@ -18,7 +18,7 @@ namespace DiceMania.Game
     /// </summary>
     public class GameUI : MonoBehaviour
     {
-        enum MenuPage { Home, Characters, Upgrades, Unlocks, HowTo, Dev }
+        enum MenuPage { Home, Characters, Upgrades, Unlocks, HowTo, Dev, Heroes, Bestiary, Abilities }
 
         GameDirector D => GameDirector.Instance;
         UiRefs ui;
@@ -28,8 +28,13 @@ namespace DiceMania.Game
         RectTransform topLeft, dieRt;
         Vector2 topLeftPos, diePos;
         Vector2[] slotPos;
-        bool hasBar;
+        bool hasBar, hasBossBar;
+        float hintY0 = -1f, tutHintY0 = -1f;
         readonly Dictionary<Graphic, Color> baseColors = new Dictionary<Graphic, Color>();
+        // Codex pages (0 heroes, 1 enemies & bosses, 2 abilities): their lists, the picked row and what is shown.
+        readonly List<CodexEntry>[] codex = new List<CodexEntry>[3];
+        readonly int[] codexVersion = { -1, -1, -1 }, codexPick = { -1, -1, -1 }, codexShown = { -2, -2, -2 };
+        readonly Dictionary<string, Sprite> portraits = new Dictionary<string, Sprite>();
 
         const string HowTo =
             "<b>Move</b>  WASD / arrows (touch: left thumb).  Your weapons fire automatically at nearby enemies.\n" +
@@ -74,6 +79,9 @@ namespace DiceMania.Game
             dieRt = ui.DieImage.rectTransform;
             diePos = dieRt.anchoredPosition;
             hasBar = ui.AbilityBar != null && ui.AbilitySlots != null && ui.AbilitySlots.Length > 0;
+            hasBossBar = ui.BossPowerBar != null && ui.BossSlots != null && ui.BossSlots.Length > 0;
+            if (ui.AbilityBarHint != null) hintY0 = ui.AbilityBarHint.rectTransform.anchoredPosition.y;
+            if (ui.TutorialHint != null) tutHintY0 = ui.TutorialHint.rectTransform.anchoredPosition.y;
             if (hasBar)
             {
                 slotPos = new Vector2[ui.AbilitySlots.Length];
@@ -81,12 +89,14 @@ namespace DiceMania.Game
                 GameDirector.AbilityButtonHitTest = HitAbilityButton;
             }
             else Debug.LogWarning("[DiceMania] The UI prefab has no ability bar - run Dice Mania > Setup > Add Missing UI to Prefab.");
+            GameDirector.UiButtonHitTest = HitUiButton;
             Wire();
         }
 
         void OnDestroy()
         {
             if (GameDirector.AbilityButtonHitTest == (System.Func<Vector2, int>)HitAbilityButton) GameDirector.AbilityButtonHitTest = null;
+            if (GameDirector.UiButtonHitTest == (System.Func<Vector2, bool>)HitUiButton) GameDirector.UiButtonHitTest = null;
         }
 
         /// <summary>Which ability button (round, in the bottom-centre bar) is under a screen point, or -1.</summary>
@@ -94,15 +104,28 @@ namespace DiceMania.Game
         {
             if (!hasBar || ui.Hud == null || !ui.Hud.activeInHierarchy) return -1;
             for (int i = 0; i < ui.AbilitySlots.Length; i++)
-            {
-                var sl = ui.AbilitySlots[i];
-                if (sl.Root == null || !sl.Root.gameObject.activeInHierarchy || sl.Background == null) continue;
-                var rt = sl.Background.rectTransform;
-                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, screen, null, out var local)) continue;
-                var r = rt.rect;
-                if ((local - r.center).magnitude <= Mathf.Min(r.width, r.height) * 0.5f) return i;
-            }
+                if (OverSlot(ui.AbilitySlots[i], screen)) return i;
+            if (hasBossBar)
+                for (int i = 0; i < ui.BossSlots.Length; i++)
+                    if (OverSlot(ui.BossSlots[i], screen)) return GameDirector.BossAbilitySlot(i);
             return -1;
+        }
+
+        static bool OverSlot(AbilitySlotUi sl, Vector2 screen)
+        {
+            if (sl.Root == null || !sl.Root.gameObject.activeInHierarchy || sl.Background == null) return false;
+            var rt = sl.Background.rectTransform;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, screen, null, out var local)) return false;
+            var r = rt.rect;
+            return (local - r.center).magnitude <= Mathf.Min(r.width, r.height) * 0.5f;
+        }
+
+        /// <summary>Is a screen point over a clickable in-run button other than the ability bar (the tutorial's Skip)?</summary>
+        bool HitUiButton(Vector2 screen)
+        {
+            var t = ui.Tutorial;
+            if (t == null || t.Root == null || !t.Root.activeInHierarchy || t.Skip == null || t.Skip.Button == null) return false;
+            return RectTransformUtility.RectangleContainsScreenPoint((RectTransform)t.Skip.Button.transform, screen, null);
         }
 
         void Wire()
@@ -117,11 +140,28 @@ namespace DiceMania.Game
             foreach (var b in ui.BackButtons)
                 On(b, () =>
                 {
-                    if (page == MenuPage.HowTo) { MetaProgress.Data.SeenTutorial = true; MetaProgress.Save(); }
                     page = MenuPage.Home;
                 });
             On(ui.ResetSave, () => { if (ShiftHeld()) MetaProgress.ResetAll(); });
             On(ui.DevModeButton, () => page = MenuPage.Dev);
+            On(ui.HeroesButton, () => page = MenuPage.Heroes);
+            On(ui.BestiaryButton, () => page = MenuPage.Bestiary);
+            On(ui.AbilitiesButton, () => page = MenuPage.Abilities);
+            On(ui.TutorialButton, () => D.StartTutorialRun());
+            var pages = new[] { ui.CodexHeroes, ui.CodexBestiary, ui.CodexAbilities };
+            for (int k = 0; k < pages.Length; k++)
+            {
+                var cp = pages[k];
+                if (cp == null || cp.Entries == null) continue;
+                for (int i = 0; i < cp.Entries.Length; i++) { int kk = k, ii = i; On(cp.Entries[i].Button, () => codexPick[kk] = ii); }
+            }
+            On(ui.CodexHeroes?.Action, () =>
+            {
+                var l = codex[0];
+                int i = codexPick[0];
+                if (l != null && i >= 0 && i < l.Count && l[i].Def is CharacterDef c) ClickCharacter(GameDatabase.Characters.IndexOf(c));
+            });
+            if (ui.Tutorial != null) On(ui.Tutorial.Skip, () => D.SkipTutorial());
             if (ui.DevRows != null)
                 for (int i = 0; i < ui.DevRows.Length; i++) { int k = i; On(ui.DevRows[i].Action, () => DevMode.Cycle(k, ShiftHeld() ? -1 : 1)); }
             if (ui.DevFaces != null)
@@ -221,11 +261,34 @@ namespace DiceMania.Game
 
         float S => canvas != null && canvas.scaleFactor > 0f ? canvas.scaleFactor : Screen.height / 720f;
 
+        CanvasScaler scaler;
+        int fitW, fitH;
+
+        /// <summary>
+        /// The layout is drawn for 1280x720. On 16:9 or wider screens the canvas keeps 720 units of height (wider screens get
+        /// more room at the sides); on narrower ones (16:10, 4:3, portrait) it keeps 1280 units of width instead, so nothing
+        /// runs off the right edge and the extra room goes top and bottom.
+        /// </summary>
+        void FitCanvas()
+        {
+            GameDirector.UiScale = S;
+            if (Screen.width == fitW && Screen.height == fitH) return;
+            fitW = Screen.width; fitH = Screen.height;
+            if (scaler == null && canvas != null) scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler != null) scaler.matchWidthOrHeight = (float)fitW / Mathf.Max(1, fitH) < 16f / 9f - 0.01f ? 0f : 1f;
+            Canvas.ForceUpdateCanvases();
+            GameDirector.UiScale = S;
+        }
+
+        /// <summary>Canvas height in reference units (720 on 16:9; more on narrower screens).</summary>
+        float CanvasH => canvas != null ? ((RectTransform)canvas.transform).rect.height : 720f;
+
         // ================================================================== per frame
 
         void LateUpdate()
         {
             if (ui == null || D == null) return;
+            FitCanvas();
             var st = D.State;
             bool runStates = st == GameState.Playing || st == GameState.WaveClear || st == GameState.Dying || st == GameState.LevelUp
                              || st == GameState.Paused || st == GameState.GameOver || st == GameState.Victory;
@@ -243,6 +306,7 @@ namespace DiceMania.Game
             Show(ui.Banner, ba > 0f);
             if (ba > 0f) Set(ui.Banner, D.Banner, A(D.BannerColor, ba));
 
+            UpdateTutorial();
             if (st == GameState.MainMenu) UpdateMenu();
             if (hud) UpdateHud();
             if (st == GameState.LevelUp) UpdateLevelUp();
@@ -356,9 +420,10 @@ namespace DiceMania.Game
 
             UpdateDieCorner(run);
             if (hasBar) UpdateAbilityBar(run);
+            if (hasBossBar) UpdateBossBar(run);
             UpdateStatus();
 
-            Show(ui.TutorialHint, D.State == GameState.Playing && run.Wave == 1 && D.WaveElapsed < 14f && !MetaProgress.Data.SeenTutorial);
+            Show(ui.TutorialHint, D.State == GameState.Playing && run.Wave == 1 && D.WaveElapsed < 14f && !MetaProgress.Data.SeenTutorial && !D.TutorialActive);
             UpdateMorphHint();
             UpdateJoystick();
         }
@@ -469,21 +534,10 @@ namespace DiceMania.Game
                 {
                     sl.FaceDisc.color = new Color(1f, 1f, 1f, 0.12f);
                     sl.CooldownFill.fillAmount = 0f;
-                    Set(sl.Name, rolling ? "..." : "-", new Color(1f, 1f, 1f, 0.6f));
-                    Show(sl.CooldownText, false);
-                    Show(sl.Info, false);
+                    DrawEmptySlot(sl, rolling ? "..." : "-");
                     continue;
                 }
-                var fc = a.Face.Color;
-                sl.FaceDisc.color = A(fc, a.Ready ? 0.95f : 0.35f);
-                sl.CooldownFill.fillAmount = 1f - a.CooldownFrac;
-                sl.CooldownFill.color = A(fc, a.Ready ? 0.95f : 0.75f);
-                if (sl.Selected != null) sl.Selected.color = A(Base(sl.Selected), 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f));
-                Set(sl.Name, a.Face.Name.ToUpper(), a.Ready ? Base(sl.Name) : new Color(1f, 1f, 1f, 0.85f));
-                Show(sl.CooldownText, !a.Ready);
-                Show(sl.Info, a.Ready);
-                if (!a.Ready) Set(sl.CooldownText, a.CooldownLeft < 10f ? a.CooldownLeft.ToString("0.0") : Mathf.CeilToInt(a.CooldownLeft).ToString());
-                else Set(sl.Info, (a.Level > 1 ? "Lv" + a.Level : "") + (a.UsesLeft > 0 ? (a.Level > 1 ? "  " : "") + "x" + a.UsesLeft : ""));
+                DrawSlot(sl, a);
             }
 
             string hint;
@@ -499,6 +553,69 @@ namespace DiceMania.Game
         }
 
         /// <summary>Status lines above the die (Morph form, buffs), stacked upwards.</summary>
+        /// <summary>
+        /// Boss powers: their own row (Z / X / C) above the dice bar, shown once the first boss power is won. When it is up,
+        /// the bar's hint line (and the old tutorial line) move above it.
+        /// </summary>
+        void UpdateBossBar(RunState run)
+        {
+            bool on = run.BossPowerCount > 0;
+            Show(ui.BossPowerBar.gameObject, on);
+            float lift = on ? 84f : 0f;
+            if (ui.AbilityBarHint != null && hintY0 >= 0f) SetY(ui.AbilityBarHint.rectTransform, hintY0 + lift);
+            if (ui.TutorialHint != null && tutHintY0 >= 0f) SetY(ui.TutorialHint.rectTransform, tutHintY0 + lift);
+            if (!on) return;
+            for (int i = 0; i < ui.BossSlots.Length; i++)
+            {
+                var sl = ui.BossSlots[i];
+                int slot = GameDirector.BossAbilitySlot(i);
+                var a = slot < D.Abilities.Length ? D.Abilities[slot] : null;
+                float shake = a != null && a.DenyPulse > 0f ? Mathf.Sin(Time.unscaledTime * 70f) * 5f * a.DenyPulse : 0f;
+                sl.Root.anchoredPosition = new Vector2((i - 1) * 88f + shake, sl.Root.anchoredPosition.y);
+                bool selected = a != null && slot == D.SelectedSlot;
+                float pop = a == null ? 1f : (selected ? 1.08f : 1f) + 0.12f * a.ReadyPulse - 0.08f * a.UsedPulse;
+                sl.Root.localScale = new Vector3(pop, pop, 1f);
+                Show(sl.Selected, selected);
+                if (a == null) { DrawEmptySlot(sl, "-"); continue; }
+                DrawSlot(sl, a);
+            }
+        }
+
+        void DrawEmptySlot(AbilitySlotUi sl, string label)
+        {
+            sl.FaceDisc.color = new Color(1f, 1f, 1f, 0.12f);
+            sl.CooldownFill.fillAmount = 0f;
+            Set(sl.Name, label, new Color(1f, 1f, 1f, 0.6f));
+            if (sl.NameOutline != null) sl.NameOutline.enabled = true;
+            Show(sl.CooldownText, false);
+            Show(sl.Info, false);
+        }
+
+        /// <summary>
+        /// One ability button. The name sits on the face-coloured disc: dark ink on light faces, white with an ink outline
+        /// on dark ones (red Snake Bite, purple Morph...), so it always reads.
+        /// </summary>
+        void DrawSlot(AbilitySlotUi sl, ActiveAbility a)
+        {
+            var fc = a.Face.Color;
+            sl.FaceDisc.color = A(fc, a.Ready ? 0.95f : 0.35f);
+            sl.CooldownFill.fillAmount = 1f - a.CooldownFrac;
+            sl.CooldownFill.color = A(fc, a.Ready ? 0.95f : 0.75f);
+            if (sl.Selected != null) sl.Selected.color = A(Base(sl.Selected), 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f));
+            bool light = Luma(fc) > 0.55f;
+            bool darkInk = a.Ready && light;
+            Color ink = new Color(0.06f, 0.07f, 0.13f, 1f);
+            Set(sl.Name, a.Face.Name.ToUpper(), darkInk ? ink : Color.white);
+            if (sl.NameOutline != null) sl.NameOutline.enabled = !darkInk;
+            Show(sl.CooldownText, !a.Ready);
+            Show(sl.Info, a.Ready);
+            if (sl.Info != null) sl.Info.color = darkInk ? A(ink, 0.8f) : new Color(1f, 1f, 1f, 0.9f);
+            if (!a.Ready) Set(sl.CooldownText, a.CooldownLeft < 10f ? a.CooldownLeft.ToString("0.0") : Mathf.CeilToInt(a.CooldownLeft).ToString());
+            else Set(sl.Info, (a.Level > 1 ? "Lv" + a.Level : "") + (a.UsesLeft > 0 ? (a.Level > 1 ? "  " : "") + "x" + a.UsesLeft : ""));
+        }
+
+        static float Luma(Color c) => 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+
         void UpdateStatus()
         {
             float y = ui.StatusMorph.rectTransform.anchoredPosition.y;
@@ -577,6 +694,9 @@ namespace DiceMania.Game
             Show(ui.PageUnlocks, page == MenuPage.Unlocks);
             Show(ui.PageHowTo, page == MenuPage.HowTo);
             Show(ui.PageDev, page == MenuPage.Dev);
+            Show(ui.CodexHeroes?.Root, page == MenuPage.Heroes);
+            Show(ui.CodexBestiary?.Root, page == MenuPage.Bestiary);
+            Show(ui.CodexAbilities?.Root, page == MenuPage.Abilities);
             switch (page)
             {
                 case MenuPage.Home:
@@ -593,7 +713,189 @@ namespace DiceMania.Game
                 case MenuPage.Unlocks: UpdateUnlocks(); break;
                 case MenuPage.HowTo: Set(ui.HowToText, HowTo); break;
                 case MenuPage.Dev: UpdateDev(); break;
+                case MenuPage.Heroes: UpdateCodex(0, ui.CodexHeroes, "Every hero, their starting weapon and dice - click a name. Select one to play as them."); break;
+                case MenuPage.Bestiary: UpdateCodex(1, ui.CodexBestiary, "Who is out to get you, how they attack, and what bosses drop."); break;
+                case MenuPage.Abilities: UpdateCodex(2, ui.CodexAbilities, "Every dice face, boss power, weapon and passive - and what each upgrade level does."); break;
             }
+        }
+
+        // ================================================================== codex
+
+        void UpdateCodex(int k, CodexPageUi c, string subheader)
+        {
+            if (c == null || c.Root == null || c.Entries == null) return;
+            if (k != lastCodexPage) { codexShown[k] = -2; lastCodexPage = k; }   // the clip is shared between pages
+            if (codex[k] == null || codexVersion[k] != GameDatabase.Version)
+            {
+                codex[k] = k == 0 ? CodexText.Heroes() : k == 1 ? CodexText.Bestiary() : CodexText.Abilities();
+                codexVersion[k] = GameDatabase.Version;
+                codexShown[k] = -2;
+                if (k == 0) codexPick[k] = Mathf.Max(0, codex[k].FindIndex(e => e.Def is CharacterDef ch && ch.Id == MetaProgress.Data.SelectedCharacter));
+            }
+            var list = codex[k];
+            if (codexPick[k] < 0 || codexPick[k] >= list.Count || list[codexPick[k]].Heading) codexPick[k] = list.FindIndex(e => !e.Heading);
+            Set(c.Subheader, subheader);
+
+            int n = Mathf.Min(list.Count, c.Entries.Length);
+            float rowH = c.Entries.Length > 1 ? Mathf.Abs(c.Entries[1].Root.anchoredPosition.y - c.Entries[0].Root.anchoredPosition.y) : 34f;
+            for (int i = 0; i < c.Entries.Length; i++)
+            {
+                var row = c.Entries[i];
+                Show(row.Root, i < n);
+                if (i >= n) continue;
+                var e = list[i];
+                var b = row.Button;
+                b.Button.interactable = !e.Heading;
+                bool picked = i == codexPick[k];
+                if (b.Background != null)
+                    b.Background.color = e.Heading ? new Color(0, 0, 0, 0) : picked ? Color.Lerp(Base(b.Background), e.Color, 0.45f) : Base(b.Background);
+                Set(b.Label, e.Heading ? "<b>" + e.Name + "</b>" : e.Name, e.Heading ? new Color(1f, 0.85f, 0.42f) : Color.white);
+                if (row.Swatch != null) { Show(row.Swatch, !e.Heading); row.Swatch.color = e.Color; }
+            }
+            if (c.ListContent != null && Mathf.Abs(c.ListContent.sizeDelta.y - n * rowH) > 0.5f)
+                c.ListContent.sizeDelta = new Vector2(c.ListContent.sizeDelta.x, n * rowH);
+
+            int pick = codexPick[k];
+            if (pick != codexShown[k] && pick >= 0)
+            {
+                codexShown[k] = pick;
+                var d = CodexText.Detail(list[pick]);
+                Set(c.Title, d.Title);
+                Set(c.Tag, d.Tag);
+                Set(c.Body, d.Body);
+                if (c.Accent != null) c.Accent.color = d.Color;
+                var sprite = Portrait(d.Portrait);
+                if (c.Portrait != null) { c.Portrait.sprite = sprite; Show(c.Portrait, sprite != null); }
+                Show(c.PortraitGlyph, sprite == null);
+                Set(c.PortraitGlyph, d.Glyph);
+                if (c.PortraitBack != null) c.PortraitBack.color = sprite != null ? Base(c.PortraitBack) : Color.Lerp(d.Color, Color.white, 0.35f);
+                if (c.BodyScroll != null) c.BodyScroll.verticalNormalizedPosition = 1f;
+                ShowClip(c, d.Clip);
+            }
+            PlayClip(c);
+
+            // Heroes: select / unlock the hero on show.
+            if (c.Action != null && c.Action.Button != null)
+            {
+                var ch = pick >= 0 && pick < list.Count ? list[pick].Def as CharacterDef : null;
+                Show(c.Action.Button, ch != null);
+                if (ch != null)
+                {
+                    bool unlocked = MetaProgress.IsCharacterUnlocked(ch), selected = MetaProgress.Data.SelectedCharacter == ch.Id;
+                    Set(c.Action.Label, !unlocked ? $"Unlock {ch.UnlockCost} chips" : selected ? "Selected" : "Select");
+                    c.Action.Button.interactable = unlocked ? !selected : MetaProgress.Data.Chips >= ch.UnlockCost;
+                    if (c.Action.Background != null) c.Action.Background.color = unlocked ? Base(c.Action.Background) : new Color(0.6f, 0.45f, 0.1f);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ codex clips
+
+        Texture2D clipTex;
+        int lastCodexPage = -1;
+        string clipKey;
+        const int ClipCols = 5, ClipRows = 4, ClipFrames = ClipCols * ClipRows;
+
+        /// <summary>
+        /// Loads the entry's clip (a 5 x 4 sheet of frames) into the codex's picture; without one the description takes
+        /// the clip's place. Only one clip is kept in memory at a time.
+        /// </summary>
+        void ShowClip(CodexPageUi c, string key)
+        {
+            if (c.Clip == null) return;
+            if (key != clipKey)
+            {
+                if (clipTex != null) Resources.UnloadAsset(clipTex);
+                clipTex = string.IsNullOrEmpty(key) ? null : Resources.Load<Texture2D>("CodexClips/" + key);
+                clipKey = key;
+            }
+            bool on = clipTex != null;
+            c.Clip.texture = clipTex;
+            Show(c.Clip, on);
+            Show(c.ClipFrame, on);
+            Show(c.ClipCaption, on);
+            // The description sits beside the clip, or takes its place when there is none.
+            if (c.BodyScroll != null && c.ClipFrame != null)
+            {
+                var body = (RectTransform)c.BodyScroll.transform;
+                var fr = c.ClipFrame.rectTransform;
+                float left = on ? fr.anchoredPosition.x + fr.sizeDelta.x + 16f : fr.anchoredPosition.x;
+                float right = body.anchoredPosition.x + body.sizeDelta.x;
+                body.anchoredPosition = new Vector2(left, body.anchoredPosition.y);
+                body.sizeDelta = new Vector2(right - left, body.sizeDelta.y);
+            }
+        }
+
+        void PlayClip(CodexPageUi c)
+        {
+            if (c.Clip == null || clipTex == null || !c.Clip.gameObject.activeSelf) return;
+            int f = (int)(Time.unscaledTime * 10f) % ClipFrames;
+            int col = f % ClipCols, row = f / ClipCols;
+            c.Clip.uvRect = new Rect(col / (float)ClipCols, 1f - (row + 1) / (float)ClipRows, 1f / ClipCols, 1f / ClipRows);
+        }
+
+        Sprite Portrait(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            if (!portraits.TryGetValue(key, out var s)) portraits[key] = s = Resources.Load<Sprite>("Portraits/" + key);
+            return s;
+        }
+
+        // ================================================================== guided tutorial
+
+        void UpdateTutorial()
+        {
+            var t = ui.Tutorial;
+            if (t == null || t.Root == null) return;
+            var st = D.State;
+            bool on = D.TutorialActive && D.Run != null && !string.IsNullOrEmpty(D.TutorialText)
+                      && (st == GameState.Playing || st == GameState.LevelUp || st == GameState.Forge || st == GameState.WaveClear);
+            Show(t.Root, on);
+            if (!on) return;
+            Set(t.Title, D.TutorialTitle);
+            Set(t.Body, D.TutorialText);
+            if (t.ProgressFill != null) t.ProgressFill.fillAmount = D.TutorialProgress;
+            // Over the level-up cards and the Forge the card moves to the bottom of the screen.
+            if (t.Card != null) SetY(t.Card, st == GameState.LevelUp || st == GameState.Forge ? -(CanvasH - t.Card.sizeDelta.y - 24f) : -96f);
+
+            if (t.Pointer == null) return;
+            RectTransform target = null;
+            Vector2 screen = Vector2.zero;
+            float size = 120f;
+            switch (D.TutorialPoint)
+            {
+                case TutorialTarget.Die: target = ui.DieImage != null ? ui.DieImage.rectTransform : null; break;
+                case TutorialTarget.AbilityBar:
+                    if (hasBar) foreach (var sl in ui.AbilitySlots) if (sl.Root != null && sl.Root.gameObject.activeInHierarchy) { target = sl.Root; break; }
+                    break;
+                case TutorialTarget.XpBar: target = ui.XpFill != null ? ui.XpFill.rectTransform : null; break;
+                case TutorialTarget.Rolls: target = ui.RollsPop; break;
+                case TutorialTarget.Timer: target = ui.TimerText != null ? ui.TimerText.rectTransform : null; break;
+                case TutorialTarget.Hero:
+                    if (D.Ecs != null && D.Ecs.Player != Unity.Entities.Entity.Null && Camera.main != null)
+                    {
+                        var pp = D.Ecs.PlayerPos;
+                        screen = Camera.main.WorldToScreenPoint(new Vector3(pp.x, 0.6f, pp.y));
+                        size = 150f;
+                    }
+                    break;
+            }
+            bool point = target != null || screen != Vector2.zero;
+            Show(t.Pointer, point && st == GameState.Playing);
+            if (!point) return;
+            if (target != null)
+            {
+                var corners = new Vector3[4];
+                target.GetWorldCorners(corners);
+                screen = (corners[0] + corners[2]) * 0.5f;
+                var r = target.rect;
+                size = Mathf.Clamp(Mathf.Max(r.width, r.height) * 1.25f, 70f, 260f);
+                if (D.TutorialPoint == TutorialTarget.XpBar) size = 90f;
+                if (D.TutorialPoint == TutorialTarget.XpBar) screen = corners[0] + (corners[3] - corners[0]) * 0.12f + (corners[1] - corners[0]) * 0.5f;
+            }
+            float pulse = 1f + 0.12f * Mathf.Sin(Time.unscaledTime * 6f);
+            t.Pointer.position = screen;
+            t.Pointer.sizeDelta = Vector2.one * size * pulse;
         }
 
         /// <summary>Dev Mode page: each row's value, and the drafted faces of every die.</summary>

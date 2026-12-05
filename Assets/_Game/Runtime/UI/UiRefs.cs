@@ -58,6 +58,10 @@ namespace DiceMania.Game
         [Header("Ability bar (Panel_HUD/BottomCenter): one button per die, used by tap or Q/E/R, 1/2/3")]
         public RectTransform AbilityBar;
         public AbilitySlotUi[] AbilitySlots;
+        [Tooltip("Boss powers: their own row of 3 buttons (Z / X / C) above the dice's ability bar")]
+        public RectTransform BossPowerBar;
+        public AbilitySlotUi[] BossSlots;
+        public Text BossPowerLabel;
         public Text AbilityBarHint;
 
         [Header("Main menu (Panel_Menu)")]
@@ -81,6 +85,13 @@ namespace DiceMania.Game
         public Text[] DevDieLabels;
         public ButtonUi DevStart, DevReset, DevClearFaces;
         public Text DevHint;
+
+        [Header("Codex (Panel_Menu/Page_Heroes, Page_Bestiary, Page_Abilities) + Tutorial button")]
+        public ButtonUi HeroesButton, BestiaryButton, AbilitiesButton, TutorialButton;
+        public CodexPageUi CodexHeroes, CodexBestiary, CodexAbilities;
+
+        [Header("Guided tutorial (Panel_Tutorial)")]
+        public TutorialUi Tutorial;
 
         [Header("Level up (Panel_LevelUp)")]
         public GameObject LevelUp;
@@ -171,5 +182,56 @@ namespace DiceMania.Game
         public Image CooldownFill;
         public Image Selected;
         public Text Name, Key, CooldownText, Info;
+        [Tooltip("Ink outline on the name, switched on when the name is drawn light on a dark face colour")]
+        public Outline NameOutline;
+    }
+
+    /// <summary>
+    /// A codex page: a scrolling list of entries on the left (section headings are entries that cannot be clicked) and
+    /// the picked entry on the right - portrait, name, tag line and a scrolling description.
+    /// </summary>
+    [Serializable]
+    public class CodexPageUi
+    {
+        public GameObject Root;
+        public Text Header, Subheader;
+        public ScrollRect List;
+        public RectTransform ListContent;
+        public CodexEntryUi[] Entries;
+        public Image PortraitBack, Portrait;
+        public Text PortraitGlyph;
+        public Image Accent;
+        public Text Title, Tag, Body;
+        public ScrollRect BodyScroll;
+        public RectTransform BodyContent;
+        [Tooltip("Heroes page: select / unlock the shown hero")]
+        public ButtonUi Action;
+        [Tooltip("The animated clip of the entry in action (a 5 x 4 sheet from Resources/CodexClips, played by cycling uvRect)")]
+        public RawImage Clip;
+        public Image ClipFrame;
+        public Text ClipCaption;
+    }
+
+    [Serializable]
+    public class CodexEntryUi
+    {
+        public RectTransform Root;
+        public ButtonUi Button;
+        public Image Swatch;
+    }
+
+    /// <summary>The guided tutorial's card (top centre; moves to the bottom over the level-up and Forge screens) and its pointer ring.</summary>
+    [Serializable]
+    public class TutorialUi
+    {
+        public GameObject Root;
+        public RectTransform Card;
+        public Image Accent;
+        public Text Title, Body;
+        public Image ProgressFill;
+        public ButtonUi Skip;
+        [Tooltip("A pulsing ring the game moves over the HUD element the current step talks about")]
+        public RectTransform Pointer;
+        public Image PointerImage;
     }
 }

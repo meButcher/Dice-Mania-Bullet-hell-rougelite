@@ -4,6 +4,10 @@
     "references": [
         "DiceMania.Runtime",
         "DiceMania.Editor",
+        "Unity.Entities",
+        "Unity.Collections",
+        "Unity.Burst",
+        "Unity.Mathematics",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

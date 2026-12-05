@@ -75,8 +75,11 @@ namespace DiceMania.EditorTools
             made += Prefab("Shell", cube, opaque);
             made += Prefab("Sandal", cube, opaque);   // the Sandal Mom's thrown sandal (a box for now)
 
-            // One per enemy in the sheet (shape from its Shape column).
+            // One per hero (Characters sheet): each hero has its own figure (see InkHeroes).
             GameDatabase.Load();
+            foreach (var ch in GameDatabase.Characters) made += Prefab("Hero_" + ch.Id, sphere, opaque);
+
+            // One per enemy in the sheet (shape from its Shape column).
             foreach (var e in GameDatabase.Enemies)
             {
                 var m = e.Shape == ShapeId.Cube ? cube : e.Shape == ShapeId.Diamond ? diamond : sphere;
@@ -143,6 +146,11 @@ namespace DiceMania.EditorTools
             n += SetMesh("Chest", InkAsset("Chest", InkModels.Chest()));
             n += SetMesh("Heal", InkAsset("Heart", InkModels.Heart()));
             GameDatabase.Load();
+            foreach (var ch in GameDatabase.Characters)
+            {
+                var hm = InkModels.Hero(ch.Id);
+                n += SetMesh("Hero_" + ch.Id, hm != null ? InkAsset("Hero_" + ch.Id, hm) : student);
+            }
             foreach (var e in GameDatabase.Enemies)
             {
                 var m = special.TryGetValue(e.Id, out var sm) ? sm : e.Shape == ShapeId.Cube ? golem : e.Shape == ShapeId.Diamond ? imp : blob;

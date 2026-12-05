@@ -44,7 +44,7 @@ namespace DiceMania.EditorTools
             { "Faces", "Dice faces = the abilities you click / tap to use: damage, count, radius, duration, Cooldown, Uses, Auto (hold to repeat), growth per level" },
             { "Weapons", "Auto weapons and their evolutions, plus how each volley feels (Recoil, Kick, Shake, Shell). Shadow Clones (Kind Clones) is the clone passive" },
             { "MeleeWeapons", "What the Melee face swings, by rarity: Damage / Reach / Cooldown multiply the face, Arc = swing width in degrees, Swings = hits per click, Special = none / stun / lifesteal. Rarity odds are in Config (RarityWeight...)" },
-            { "BossAbilities", "Boss powers: after beating the Boss you pick an ability slot (Q / E / R) for its power - it stays there, dice rolls no longer change that slot. Same columns as Faces" },
+            { "BossAbilities", "Boss powers: beating the Boss puts its power in one of 3 boss slots (Z / X / C), apart from the 3 dice slots (Q / E / R); beating it again levels it up. Same columns as Faces" },
             { "Passives", "Level-up passive items: which stat and how much per level" },
             { "Relics", "Dice Forge relics (permanent bonuses for the run)" },
             { "Shop", "Dice Forge offers: weight, base cost, cost growth per wave, first wave (ExtraDie = Double / Triple Dice)" },

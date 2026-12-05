@@ -104,6 +104,8 @@ namespace DiceMania.ECS
             }
             var decoyDmg = new NativeArray<float>(decoyPos.Length, Allocator.Temp);
             float fireCap = clock.EnemyFireMaxDist > 0f ? clock.EnemyFireMaxDist : 999f;
+            // Pathfinding: the hero's flow field (FlowFieldSystem) around the campus buildings and ponds.
+            bool hasObstacles = SystemAPI.TryGetSingleton<CampusObstacles>(out var obstacles) && obstacles.Blob.IsCreated;
 
             // ---------------- All enemies: move + shoot ----------------
             foreach (var (enemy, pos, gun, hp, vis) in SystemAPI.Query<RefRW<Enemy>, RefRW<Pos>, RefRW<Shooter>, RefRO<Health>, RefRW<Visual>>())
@@ -138,38 +140,40 @@ namespace DiceMania.ECS
                 float2 to = target - p;
                 float dist = math.length(to);
                 float2 dir = dist > 1e-4f ? to / dist : new float2(1, 0);
+                // Which way to walk: straight at the target when the way is clear, else along the flow field.
+                float2 nav = lure < 0 && hasObstacles ? Navigate(obstacles.Blob, p, target, v.Scale.x * 0.5f, dir) : dir;
                 float2 desired = float2.zero;
                 e.StateTimer += dt;
 
                 switch ((EnemyBehaviour)e.Behaviour)
                 {
                     case EnemyBehaviour.Chaser:
-                        desired = dir * e.Speed;
+                        desired = nav * e.Speed;
                         break;
                     case EnemyBehaviour.Keeper:
                     {
                         float2 side = new float2(-dir.y, dir.x) * (math.sin(e.Seed + time * 0.7f) > 0 ? 1f : -1f);
-                        if (dist > e.PreferredRange + 1f) desired = dir * e.Speed;
+                        if (dist > e.PreferredRange + 1f) desired = nav * e.Speed;
                         else if (dist < e.PreferredRange - 1f) desired = -dir * e.Speed * 0.8f + side * e.Speed * 0.3f;
                         else desired = side * e.Speed * 0.6f;
                         break;
                     }
                     case EnemyBehaviour.Turret:
-                        desired = dist > e.PreferredRange ? dir * e.Speed : float2.zero;
+                        desired = dist > e.PreferredRange ? nav * e.Speed : float2.zero;
                         break;
                     case EnemyBehaviour.Rusher:
                     {
                         // Chase, and every ~3s dash at 3x speed for 0.5s.
                         float cycle = math.fmod(e.StateTimer + e.Seed, 3f);
                         bool dashing = cycle > 2.5f;
-                        desired = dir * e.Speed * (dashing ? 3f : 1f);
+                        desired = nav * e.Speed * (dashing ? 3f : 1f);
                         if (dashing) v.Color = new float4(1f, 0.9f, 0.4f, 1f);
                         break;
                     }
                     case EnemyBehaviour.Swarm:
                     {
-                        float2 side = new float2(-dir.y, dir.x);
-                        desired = (dir + side * math.sin(time * 4f + e.Seed) * 0.6f) * e.Speed;
+                        float2 side = new float2(-nav.y, nav.x);
+                        desired = (nav + side * math.sin(time * 4f + e.Seed) * 0.6f) * e.Speed;
                         break;
                     }
                     case EnemyBehaviour.Bruiser:
@@ -185,7 +189,7 @@ namespace DiceMania.ECS
                             if (e.Windup <= 0f) { v.SquashAmp = 0.9f; v.SquashT = 0f; }
                             break;
                         }
-                        desired = dir * e.Speed;
+                        desired = nav * e.Speed;
                         e.AttackTimer -= dt;
                         if (e.AttackTimer <= 0f && dist < reach + v.Scale.x * 0.5f)
                         {
@@ -212,6 +216,7 @@ namespace DiceMania.ECS
                         float ds = math.length(ts);
                         float2 side = new float2(-dir.y, dir.x) * (math.frac(e.Seed) < 0.5f ? 1f : -1f);
                         desired = (ds > 0.3f ? ts / ds : dir) * e.Speed + (dist < 4f ? side * e.Speed * 0.5f : float2.zero);
+                        if (math.any(nav != dir)) desired = nav * e.Speed;   // cut off by a building: path round it first
                         e.AttackTimer -= dt;
                         bool behind = math.dot(SpawnUtil.SafeNormalize(p - target, dir), heroLook) < -0.25f || lure >= 0;
                         if (e.AttackTimer <= 0f && dist < 5.5f && (behind || e.AttackTimer < -4f))
@@ -225,14 +230,15 @@ namespace DiceMania.ECS
                     case EnemyBehaviour.Boss:
                     {
                         float2 side = new float2(-dir.y, dir.x);
-                        if (dist > e.PreferredRange) desired = dir * e.Speed;
+                        if (dist > e.PreferredRange) desired = nav * e.Speed;
                         else desired = side * e.Speed * 0.5f;
                         break;
                     }
                 }
 
                 pos.ValueRW.Value = math.clamp(p + (desired + e.Push) * dt, -lim, lim);
-                v.RotY = -math.atan2(dir.y, dir.x);
+                float2 look = math.any(nav != dir) && math.lengthsq(desired) > 0.01f ? nav : dir;  // face the way they walk round a corner
+                v.RotY = -math.atan2(look.y, look.x);
                 if (lure >= 0 && dist < v.Scale.x * 0.5f + 0.6f) decoyDmg[lure] += e.ContactDamage * dt * 2f;
 
                 // Shooting (enemies of the type the player copied are fooled and hold fire).
@@ -272,6 +278,18 @@ namespace DiceMania.ECS
                 SystemAPI.SetComponent(decoyEnt[k], d);
             }
             decoyPos.Dispose(); decoyTaunt.Dispose(); decoyEnt.Dispose(); decoyDmg.Dispose();
+        }
+
+        /// <summary>
+        /// The direction an enemy at <paramref name="p"/> walks to reach <paramref name="target"/> (the hero): straight
+        /// at them when nothing is in the way or they are close, otherwise the flow field's way round the buildings.
+        /// </summary>
+        static float2 Navigate(BlobAssetReference<ObstacleBlob> blob, float2 p, float2 target, float radius, float2 direct)
+        {
+            if (math.distancesq(p, target) < 2.5f * 2.5f) return direct;
+            ref var ob = ref blob.Value;
+            if (FlowField.ClearLine(ref ob, p, target, radius)) return direct;
+            return FlowField.Sample(p, out var flow) ? flow : direct;
         }
     }
 }

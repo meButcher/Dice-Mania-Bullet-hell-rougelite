@@ -39,7 +39,7 @@ namespace DiceMania.Tests
                 GameInput.LmbDown = LmbDownNext; LmbDownNext = false;
                 GameInput.LmbUp = LmbUpNext; LmbUpNext = false;
                 GameInput.LmbHeld = LmbHeld;
-                for (int i = 0; i < 3; i++)
+                for (int i = 0; i < GameInput.Slots; i++)
                 {
                     GameInput.SlotDown[i] = i == SlotDownNext;
                     GameInput.SlotHeld[i] = i == SlotHeld || i == SlotDownNext;
@@ -73,6 +73,7 @@ namespace DiceMania.Tests
             MetaProgress.Key = TestSaveKey;
             PlayerPrefs.DeleteKey(TestSaveKey);
             MetaProgress.Load();
+            MetaProgress.Data.SeenTutorial = true;   // the guided tutorial has its own test (TutorialTests)
 
             captureDir = System.Environment.GetEnvironmentVariable("DICEMANIA_CAPTURE_DIR");
             if (string.IsNullOrEmpty(captureDir)) captureDir = Path.Combine(Application.dataPath, "../Builds/Captures");
@@ -942,21 +943,33 @@ namespace DiceMania.Tests
             Assert.Less(cone2, cone1, "higher levels swing wider");
             Capture("lathi_swing");
 
-            // Boss power: the Sandal Mom's throw on E stays there through a dice roll and can be used.
-            d.DebugSetBossPower("mom", 1);
-            Assert.AreEqual("sandalthrow", d.Abilities[1].Face.Id);
+            // Boss power: beating the Sandal Mom puts her throw in the first boss slot (Z) - its own slot, apart from the
+            // dice's Q / E / R. Rolls never touch it, and every die keeps its own slot.
+            d.DebugSetBossPower("mom", 0);
+            int zSlot = GameDirector.BossAbilitySlot(0);
+            Assert.AreEqual(3, zSlot, "boss slots come after the 3 dice slots");
+            Assert.AreEqual("sandalthrow", d.Abilities[zSlot].Face.Id);
+            Assert.AreEqual("melee", d.Abilities[0].Face.Id, "the boss power did not take a dice slot");
             bot.RollNext = true;
             yield return WaitReal(1.2f);
-            Assert.IsNotNull(d.Abilities[1], "the boss slot survives a roll");
-            Assert.AreEqual("sandalthrow", d.Abilities[1].Face.Id, "dice never overwrite the boss power");
-            Assert.IsNotNull(d.Abilities[0], "the die fills the first free slot");
-            bot.SlotDownNext = 1;
+            Assert.IsNotNull(d.Abilities[zSlot], "the boss slot survives a roll");
+            Assert.AreEqual("sandalthrow", d.Abilities[zSlot].Face.Id, "dice never overwrite the boss power");
+            Assert.IsNotNull(d.Abilities[0], "die 1 fills Q");
+            for (int s = 0; s < GameDirector.MaxAbilitySlots; s++)
+                Assert.IsFalse(d.Abilities[s] != null && d.Abilities[s].Face.IsBossPower, "no boss power in a dice slot");
+            Assert.IsTrue(Object.FindFirstObjectByType<UiRefs>().BossPowerBar.gameObject.activeInHierarchy, "the boss row is on the HUD");
+            bot.SlotDownNext = zSlot;
             yield return null;
             yield return null;
             bool sandal = false;
             using (var zs = d.Ecs.Em.CreateEntityQuery(typeof(DamageZone)).ToComponentDataArray<DamageZone>(Allocator.Temp))
-                foreach (var z in zs) if (z.Vfx == ZoneVfx.Sandal && z.PlayerDamage <= 0f) sandal = true;
-            Assert.IsTrue(sandal, "E throws the boss's sandal");
+                foreach (var zz in zs) if (zz.Vfx == ZoneVfx.Sandal && zz.PlayerDamage <= 0f) sandal = true;
+            Assert.IsTrue(sandal, "Z throws the boss's sandal");
+
+            // Beating her again levels the power up instead of taking another slot.
+            d.DebugBeatBoss("mom");
+            Assert.AreEqual(2, d.Abilities[zSlot].Level);
+            Assert.AreEqual(1, d.Run.BossPowerCount);
             d.QuitToMenu();
         }
 

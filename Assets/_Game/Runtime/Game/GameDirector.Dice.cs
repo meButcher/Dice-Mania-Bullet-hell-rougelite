@@ -91,6 +91,7 @@ namespace DiceMania.Game
         void ApplyRoll(RollOutcome o)
         {
             LastRoll = o;
+            TutorialOnRoll();
             RollShowTime = 2.5f;
             Run.RollsLeft += o.BonusRolls;
             RollPunch = 1f;
@@ -344,7 +345,7 @@ namespace DiceMania.Game
                 g.Timer = 0.5f;
                 d.Gun = g;
             }
-            byte mesh = asBoss ? EcsBridge.EnemyModel(boss) : RenderAssets.ModelId("Decoy", ShapeId.Sphere);
+            byte mesh = asBoss ? EcsBridge.EnemyModel(boss) : (Ecs.HeroMesh != 0 ? Ecs.HeroMesh : RenderAssets.ModelId("Decoy", ShapeId.Sphere));
             float size = asBoss ? Mathf.Clamp(boss.Size * 0.55f, 1.6f, 2.6f) : 0.95f;
             var form = !asBoss && Run.DecoyForm >= 0 && Run.DecoyForm < GameDatabase.Enemies.Count ? GameDatabase.Enemies[Run.DecoyForm] : null;
             if (form != null)

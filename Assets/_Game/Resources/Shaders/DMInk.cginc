@@ -64,4 +64,35 @@ float3 dmCel(float3 baseCol, float3 n, float2 px)
     return c;
 }
 
+// Per-instance walk cycle (InstancedRenderSystem): x = phase (radians), y = stride amount 0..1.
+// limb (mesh UV2): x = 0 body, 1 / 2 left / right leg, 3 / 4 left / right arm; y = pivot height (hip / shoulder).
+// Legs swing forward and back about the hip, arms swing against the legs, and the whole body bobs and leans into
+// the step. Models face +x in object space, so the swing is a rotation in the x-y plane.
+float3 dmWalk(float3 v, float2 limb, float4 walk)
+{
+    float amt = walk.y;
+    if (amt <= 0.001) return v;
+    float ph = walk.x;
+    int id = (int)(limb.x + 0.5);
+    float ang = 0.0;
+    if (id == 1) ang = sin(ph) * 0.62;
+    else if (id == 2) ang = -sin(ph) * 0.62;
+    else if (id == 3) ang = -sin(ph) * 0.55;
+    else if (id == 4) ang = sin(ph) * 0.55;
+    ang *= amt;
+    if (id > 0)
+    {
+        float2 d = v.xy - float2(0.0, limb.y);
+        float s = sin(ang), c = cos(ang);
+        // Rotating the foot forward lifts it: positive angle swings the lower end toward +x.
+        v.xy = float2(0.0, limb.y) + float2(d.x * c - d.y * s, d.x * s + d.y * c);
+    }
+    // Bob (twice per stride) and a slight forward lean that grows with height.
+    float bob = abs(cos(ph)) * 0.045 * amt;
+    float lean = 0.08 * amt * saturate(v.y + 0.5);
+    v.y += bob;
+    v.x += lean * 0.5;
+    return v;
+}
+
 #endif

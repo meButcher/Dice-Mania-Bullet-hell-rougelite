@@ -57,10 +57,10 @@ namespace DiceMania.Game
         public int DecoyBonus;
         public bool DecoyRanged;
         public int DecoyForm = -1;   // index into GameDatabase.Enemies, -1 = none
-        // A beaten boss's power, kept in ability slot BossSlot (dice no longer change that slot). -1 = none.
-        public FaceDef BossPower;
-        public int BossPowerLevel;
-        public int BossSlot = -1;
+        // Beaten bosses' powers: their own 3 slots (Z / X / C), apart from the dice's Q / E / R. null = empty.
+        public readonly FaceDef[] BossPowers = new FaceDef[3];
+        public readonly int[] BossPowerLevels = new int[3];
+        public int BossPowerCount { get { int n = 0; foreach (var f in BossPowers) if (f != null) n++; return n; } }
 
         readonly float[] bonus = new float[(int)StatType.Count];
         public Dictionary<string, int> MetaLevels = new Dictionary<string, int>();

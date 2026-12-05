@@ -76,6 +76,12 @@ namespace DiceMania.EditorTools
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
                 EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
 
+            // Smallest download: IL2CPP optimised for size (Master), Brotli with the decompression fallback (works on itch.io).
+            var web = UnityEditor.Build.NamedBuildTarget.WebGL;
+            PlayerSettings.SetIl2CppCodeGeneration(web, UnityEditor.Build.Il2CppCodeGeneration.OptimizeSize);
+            PlayerSettings.SetIl2CppCompilerConfiguration(web, Il2CppCompilerConfiguration.Master);
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
+            PlayerSettings.WebGL.decompressionFallback = true;
             Directory.CreateDirectory(OutputPath);
             var options = new BuildPlayerOptions
             {

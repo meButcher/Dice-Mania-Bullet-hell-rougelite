@@ -195,6 +195,7 @@ namespace DiceMania.Game
             if (BannerTime > 0f) BannerTime -= rdt;
             TickFeel(rdt);
             if (Ecs == null || !Ecs.Ready) return;
+            TickTutorial(rdt);
 
 #if UNITY_EDITOR
             if (GameInput.Reload || GameDatabase.ReloadRequested)

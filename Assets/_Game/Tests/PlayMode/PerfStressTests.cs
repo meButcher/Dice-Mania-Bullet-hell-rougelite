@@ -50,6 +50,7 @@ namespace DiceMania.Tests
             MetaProgress.Key = TestSaveKey;
             PlayerPrefs.DeleteKey(TestSaveKey);
             MetaProgress.Load();
+            MetaProgress.Data.SeenTutorial = true;   // the guided tutorial has its own test (TutorialTests)
             savedTarget = Application.targetFrameRate;
             savedVsync = QualitySettings.vSyncCount;
         }

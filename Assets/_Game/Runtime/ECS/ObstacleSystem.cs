@@ -93,7 +93,9 @@ namespace DiceMania.ECS
                 if (hasHero && d < rad + 0.9f && en.ValueRO.FreezeTimer <= 0f)
                 {
                     float2 g = ob.Gradient(ref ob.Walk, p);
-                    float2 toHero = hero - p;
+                    // Slide toward where the path goes (the flow field), not straight at the hero: in a U-shaped
+                    // building the straight way slides them deeper into the corner.
+                    float2 toHero = FlowField.Sample(p, out var flow) ? flow : hero - p;
                     if (math.dot(g, toHero) < 0f)   // the wall is between us and the hero
                     {
                         float2 t = new float2(-g.y, g.x);

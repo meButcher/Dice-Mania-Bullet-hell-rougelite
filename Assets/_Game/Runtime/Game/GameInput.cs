@@ -13,8 +13,12 @@ namespace DiceMania.Game
         public static bool LmbDown, LmbHeld, LmbUp, RmbDown, Roll, Pause, Reload, Confirm;
         public static int NumberDown; // 1..9, 0 = none
 
-        /// <summary>Ability slot keys: Q / 1, E / 2, R / 3 (gamepad X / Y / B). Down / Up are this frame's edges.</summary>
-        public static readonly bool[] SlotDown = new bool[3], SlotHeld = new bool[3], SlotUp = new bool[3];
+        /// <summary>
+        /// Ability slot keys. Dice: Q / 1, E / 2, R / 3 (gamepad X / Y / B). Boss powers: Z / 4, X / 5, C / 6 (gamepad
+        /// left shoulder, left stick press, right stick press). Down / Up are this frame's edges.
+        /// </summary>
+        public const int Slots = 6;
+        public static readonly bool[] SlotDown = new bool[Slots], SlotHeld = new bool[Slots], SlotUp = new bool[Slots];
 
         /// <summary>True while a gamepad drives aiming (right trigger held): <see cref="PadAim"/> replaces the mouse.</summary>
         public static bool PadAiming;
@@ -39,7 +43,7 @@ namespace DiceMania.Game
             if (Bot != null)
             {
                 Roll = Pause = Reload = Confirm = LmbDown = LmbUp = RmbDown = false;
-                for (int i = 0; i < 3; i++) SlotDown[i] = SlotUp[i] = false;
+                for (int i = 0; i < Slots; i++) SlotDown[i] = SlotUp[i] = false;
                 Bot();
                 if (Move.sqrMagnitude > 1f) Move.Normalize();
                 return;
@@ -68,6 +72,9 @@ namespace DiceMania.Game
             ReadSlot(0, k != null ? k.qKey : null, k != null ? k.digit1Key : null);
             ReadSlot(1, k != null ? k.eKey : null, k != null ? k.digit2Key : null);
             ReadSlot(2, k != null ? k.rKey : null, k != null ? k.digit3Key : null);
+            ReadSlot(3, k != null ? k.zKey : null, k != null ? k.digit4Key : null);
+            ReadSlot(4, k != null ? k.xKey : null, k != null ? k.digit5Key : null);
+            ReadSlot(5, k != null ? k.cKey : null, k != null ? k.digit6Key : null);
             if (m != null)
             {
                 MousePos = m.position.ReadValue();
@@ -95,6 +102,9 @@ namespace DiceMania.Game
                 PadSlot(0, g.buttonWest);
                 PadSlot(1, g.buttonNorth);
                 PadSlot(2, g.buttonEast);
+                PadSlot(3, g.leftShoulder);
+                PadSlot(4, g.leftStickButton);
+                PadSlot(5, g.rightStickButton);
                 PadAim = g.rightStick.ReadValue();
                 if (g.rightTrigger.isPressed || g.rightTrigger.wasReleasedThisFrame)
                 {
@@ -152,8 +162,8 @@ namespace DiceMania.Game
             Reload = Input.GetKeyDown(KeyCode.F5);
             Confirm = Input.GetKeyDown(KeyCode.Return);
             for (int i = 1; i <= 5; i++) if (Input.GetKeyDown(KeyCode.Alpha0 + i)) NumberDown = i;
-            KeyCode[] slotKeys = { KeyCode.Q, KeyCode.E, KeyCode.R };
-            for (int i = 0; i < 3; i++)
+            KeyCode[] slotKeys = { KeyCode.Q, KeyCode.E, KeyCode.R, KeyCode.Z, KeyCode.X, KeyCode.C };
+            for (int i = 0; i < Slots; i++)
             {
                 KeyCode num = KeyCode.Alpha1 + i;
                 SlotDown[i] = Input.GetKeyDown(slotKeys[i]) || Input.GetKeyDown(num);

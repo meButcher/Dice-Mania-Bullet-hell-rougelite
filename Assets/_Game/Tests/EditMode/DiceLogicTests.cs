@@ -26,6 +26,21 @@ namespace DiceMania.Tests
         }
 
         [Test]
+        public void CopiedGunsFireInBurstsNotEveryFrame()
+        {
+            // Morph / clones / decoys copy an enemy's CopyPattern. The Cursed Doll never shoots (FireCooldown 0) but copies a
+            // ring of 8: that once fired every frame, a solid wall of purple beams.
+            foreach (var e in GameDatabase.Enemies)
+            {
+                var p = e.CopyPattern ?? e.Pattern;
+                if (p == null || p.Type == PatternType.None) continue;
+                var gun = EcsBridge.MakeShooter(e, p, 1f);
+                Assert.GreaterOrEqual(gun.Cooldown, 0.08f, $"{e.Name} copied as {p.Id} must have a real cooldown");
+                if (p.Type == PatternType.Ring) Assert.GreaterOrEqual(gun.Cooldown, 0.5f, $"{e.Name}: rings come in bursts");
+            }
+        }
+
+        [Test]
         public void DifficultyStartsSlowAndEscalatesWithLevel()
         {
             var w1 = GameDatabase.WaveFor(1);

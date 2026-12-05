@@ -46,6 +46,9 @@ CopyShotSpeed,28,Copy shot speed (world units per scaled second)
 CopyEliteLevel,3,Copy face level needed to copy elites
 CopyBossLevel,5,Copy face level needed to copy bosses
 CopyFireCooldownMult,0.6,Fire cooldown multiplier for attacks used while copied
+FallbackCooldownAimed,0.5,Seconds between shots for a copied Aimed pattern when neither the pattern nor the enemy sets a rate (Morph / clones / decoys)
+FallbackCooldownSpread,0.8,Same for Spread patterns
+FallbackCooldownRing,1,Same for Ring and other patterns (the Cursed Doll's ring of 8)
 CopyBulletSpeedMult,1.4,Bullet speed multiplier for attacks used while copied
 ChipsPerWave,4,Meta chips per wave cleared
 ChipsPerBoss,20,Meta chips per boss killed

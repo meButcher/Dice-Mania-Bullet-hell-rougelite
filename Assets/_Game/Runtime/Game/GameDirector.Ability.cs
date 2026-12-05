@@ -28,14 +28,20 @@ namespace DiceMania.Game
 
     public partial class GameDirector
     {
-        /// <summary>Most ability slots (one per die; Config MaxDice is capped to this).</summary>
+        /// <summary>Most dice ability slots (one per die; Config MaxDice is capped to this).</summary>
         public const int MaxAbilitySlots = 3;
+        /// <summary>Boss power slots, after the dice slots (they never overlap).</summary>
+        public const int BossSlots = 3;
+        public const int TotalSlots = MaxAbilitySlots + BossSlots;
 
-        /// <summary>Key names per slot, for the HUD (Q / E / R and 1 / 2 / 3).</summary>
-        public static readonly string[] SlotKeys = { "Q", "E", "R" };
+        /// <summary>Key names per slot, for the HUD: dice Q / E / R (1 / 2 / 3), boss powers Z / X / C (4 / 5 / 6).</summary>
+        public static readonly string[] SlotKeys = { "Q", "E", "R", "Z", "X", "C" };
 
-        /// <summary>One ability per die: slot i holds what die i rolled (null = nothing / used up).</summary>
-        public readonly ActiveAbility[] Abilities = new ActiveAbility[MaxAbilitySlots];
+        /// <summary>
+        /// Slots 0..2: one ability per die (what die i rolled; null = nothing / used up). Slots 3..5: boss powers, which
+        /// stay until replaced and are never touched by the dice.
+        /// </summary>
+        public readonly ActiveAbility[] Abilities = new ActiveAbility[TotalSlots];
 
         /// <summary>The slot a click / tap on the battlefield uses (the last one picked by key or button).</summary>
         public int SelectedSlot { get; private set; }
@@ -69,8 +75,7 @@ namespace DiceMania.Game
                 foreach (var r in o.Rolls)
                 {
                     if (r.DieIndex >= MaxAbilitySlots || r.DieIndex >= Run.Dice.Count) continue;
-                    int slot = SlotForDie(r.DieIndex); // skips the boss power's slot
-                    if (slot < 0) continue;
+                    int slot = r.DieIndex;
                     var fs = Run.Dice[r.DieIndex].Slots[r.SlotIndex];
                     var act = o.Activations.Find(x => x.Face == fs.Face);
                     if (act == null) continue;
@@ -81,14 +86,10 @@ namespace DiceMania.Game
             else
             {
                 for (int i = 0; i < o.Activations.Count && i < MaxAbilitySlots; i++)
-                {
-                    int slot = SlotForDie(i);
-                    if (slot >= 0) picks.Add((slot, o.Activations[i], o.Activations[i].Level));
-                }
+                    picks.Add((i, o.Activations[i], o.Activations[i].Level));
             }
 
-            for (int i = 0; i < Abilities.Length; i++) Abilities[i] = null;
-            RestoreBossAbility();
+            for (int i = 0; i < MaxAbilitySlots; i++) Abilities[i] = null;   // boss slots (3..5) stay
             if (picks.Count == 0) { SelectFirstAbility(); UpdateGunStyle(); return; }
             var names = new List<string>();
             foreach (var p in picks)
@@ -145,7 +146,7 @@ namespace DiceMania.Game
 
         void SpendAbility(int slot)
         {
-            if (slot >= 0 && slot < Abilities.Length && !(slot == Run?.BossSlot && Run.BossPower != null)) Abilities[slot] = null;
+            if (slot >= 0 && slot < MaxAbilitySlots) Abilities[slot] = null;   // boss powers are never used up
             if (Ability == null) SelectFirstAbility();
             UpdateGunStyle();
         }
@@ -153,12 +154,19 @@ namespace DiceMania.Game
         /// <summary>Clicking / tapping the dice circles (bottom corners) rolls instead of using the ability.</summary>
         public static bool IsOverRollButton(Vector2 screen)
         {
-            float s = Screen.height / 720f;
+            float s = UiScale > 0f ? UiScale : Screen.height / 720f;
             return screen.magnitude < 125f * s || Vector2.Distance(screen, new Vector2(Screen.width, 0f)) < 135f * s;
         }
 
         /// <summary>Any HUD control a press should not go through (roll circles, ability buttons).</summary>
-        public static bool IsOverHudControl(Vector2 screen) => IsOverRollButton(screen) || AbilityButtonAt(screen) >= 0;
+        public static bool IsOverHudControl(Vector2 screen) => IsOverRollButton(screen) || AbilityButtonAt(screen) >= 0 || IsOverUiButton(screen);
+
+        /// <summary>Set by GameUI: screen pixels per UI reference unit (the canvas scale factor).</summary>
+        public static float UiScale;
+
+        /// <summary>Set by GameUI: is a screen point over another clickable HUD button (e.g. the tutorial's Skip)?</summary>
+        public static System.Func<Vector2, bool> UiButtonHitTest;
+        public static bool IsOverUiButton(Vector2 screen) => UiButtonHitTest != null && UiButtonHitTest(screen);
 
         void UpdateAbility(float rdt, Vector3 mouseWorld)
         {
@@ -166,7 +174,7 @@ namespace DiceMania.Game
             {
                 int button = GameInput.PadAiming ? -1 : AbilityButtonAt(GameInput.MousePos);
                 bool roll = !GameInput.PadAiming && IsOverRollButton(GameInput.MousePos);
-                pressStartedOnHud = roll || button >= 0;
+                pressStartedOnHud = roll || button >= 0 || (!GameInput.PadAiming && IsOverUiButton(GameInput.MousePos));
                 if (roll) TryRoll();
                 else if (button >= 0) PressAbilitySlot(button, true, mouseWorld);
             }
@@ -191,11 +199,11 @@ namespace DiceMania.Game
                     }
                 }
             }
-            if (RollAnimTime > 0f) return;
-
-            // Keys: Q / E / R or 1 / 2 / 3 use that slot at the cursor (Auto faces keep going while the key is held).
-            for (int i = 0; i < MaxAbilitySlots; i++)
+            // Keys: Q / E / R (1 / 2 / 3) and Z / X / C (4 / 5 / 6) use that slot at the cursor (Auto faces repeat while held).
+            // Boss powers also work while the dice are tumbling.
+            for (int i = 0; i < TotalSlots; i++)
             {
+                if (RollAnimTime > 0f && i < MaxAbilitySlots) continue;
                 if (GameInput.SlotDown[i]) PressAbilitySlot(i, false, mouseWorld);
                 else if (GameInput.SlotHeld[i])
                 {
@@ -203,6 +211,8 @@ namespace DiceMania.Game
                     if (s != null && s.Face.Auto && s.Ready && s.Face.Id != "copy") UseAbility(i, new float2(mouseWorld.x, mouseWorld.z));
                 }
             }
+
+            if (RollAnimTime > 0f) return;
 
             // A click / tap on the battlefield uses the selected slot.
             var a = Ability;
@@ -225,11 +235,12 @@ namespace DiceMania.Game
         /// </summary>
         public void PressAbilitySlot(int slot, bool fromButton, Vector3 mouseWorld)
         {
-            if (State != GameState.Playing || Run == null || slot < 0 || slot >= MaxAbilitySlots || RollAnimTime > 0f) return;
+            if (State != GameState.Playing || Run == null || slot < 0 || slot >= TotalSlots) return;
+            if (RollAnimTime > 0f && slot < MaxAbilitySlots) return;   // boss powers work while the dice tumble
             var a = Abilities[slot];
             if (a == null)
             {
-                if (slot < Run.Dice.Count) Audio.Play(SfxPlayer.Id.Deny, 0.15f, 0.3f);
+                if (slot < Run.Dice.Count || slot >= MaxAbilitySlots) Audio.Play(SfxPlayer.Id.Deny, 0.15f, 0.3f);
                 return;
             }
             SelectSlot(slot);
@@ -268,6 +279,7 @@ namespace DiceMania.Game
                 ShowBanner("ECHO! " + a.Face.Name, a.Face.Color, 1f);
             }
             StartAbilityCooldown(a);
+            TutorialOnAbilityUsed();
             if (a.UsesLeft > 0 && --a.UsesLeft == 0) SpendAbility(slot);
         }
 

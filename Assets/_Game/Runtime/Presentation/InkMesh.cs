@@ -16,15 +16,27 @@ namespace DiceMania.Presentation
         public readonly List<Color> C = new List<Color>();
         public readonly List<Vector2> UV0 = new List<Vector2>();
         public readonly List<Vector2> UV1 = new List<Vector2>();
+        public readonly List<Vector2> UV2 = new List<Vector2>();
         public readonly List<Vector3> UV3 = new List<Vector3>();
         public readonly List<int> T = new List<int>();
         int partStart;
+        bool anyLimb;
+
+        /// <summary>
+        /// Walk-cycle tag stamped into UV2 of every vertex added while it is set: x = limb (0 body, 1 / 2 = left / right
+        /// leg, 3 / 4 = left / right arm), y = the pivot height (hip or shoulder). The shader swings tagged limbs.
+        /// </summary>
+        public Vector2 Limb;
+        public const int LegL = 1, LegR = 2, ArmL = 3, ArmR = 4;
+        public void SetLimb(int limb, float pivotY) => Limb = new Vector2(limb, pivotY);
+        public void Body() => Limb = Vector2.zero;
 
         public int Count => V.Count;
 
         public int Add(Vector3 p, Vector3 n, Color c, Vector2 uv0 = default, Vector2 uv1 = default)
         {
-            V.Add(p); N.Add(n); C.Add(c); UV0.Add(uv0); UV1.Add(uv1); UV3.Add(Vector3.zero);
+            V.Add(p); N.Add(n); C.Add(c); UV0.Add(uv0); UV1.Add(uv1); UV2.Add(Limb); UV3.Add(Vector3.zero);
+            if (Limb.x > 0f) anyLimb = true;
             return V.Count - 1;
         }
 
@@ -76,6 +88,7 @@ namespace DiceMania.Presentation
             m.SetColors(C);
             m.SetUVs(0, UV0);
             m.SetUVs(1, UV1);
+            if (anyLimb) m.SetUVs(2, UV2);
             m.SetUVs(3, UV3);
             m.SetTriangles(T, 0);
             m.RecalculateBounds();

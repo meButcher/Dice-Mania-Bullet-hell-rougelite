@@ -28,6 +28,10 @@ namespace DiceMania.ECS
         public float SquashT;   // seconds since the wobble started
         public float Heading;   // radians (same convention as RotY): direction of travel, used by trails
         public float TrailLen;  // world units of glowing tail drawn behind (VisualFx.Trail)
+        // Walk cycle (WalkCycleSystem; people only): the shader swings the model's legs and arms.
+        public float WalkPhase; // radians, advances with distance walked
+        public float Walk;      // 0..1 stride amount (0 = standing)
+        public float2 LastPos;  // where it was last frame
     }
 
     public static class VisualFx

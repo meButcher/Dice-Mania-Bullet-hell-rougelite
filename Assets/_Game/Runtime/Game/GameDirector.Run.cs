@@ -61,6 +61,7 @@ namespace DiceMania.Game
             ResetBossRewards();
             ResetPowers();
             ApplyDev(dev);
+            BeginTutorial(dev);
             slowTimer = 0f;
             Floaters.Clear();
             Rig.Snap(Vector3.zero);
@@ -132,7 +133,7 @@ namespace DiceMania.Game
             bool bossWave = BossAlive || (wd.IsBossWave && wd.Duration <= 0f);
             if (!bossWave)
             {
-                WaveTimeLeft -= dt;
+                if (!TutorialCalm && !DebugNoSpawns) WaveTimeLeft -= dt;   // the tutorial's first lessons hold the clock
                 if (WaveTimeLeft <= 0f) { WaveCleared(); return; }
             }
 
@@ -140,8 +141,9 @@ namespace DiceMania.Game
             bool grace = Run.Wave == 1 && WaveElapsed < GameDatabase.Cfg("FirstWaveGrace", 5);
             int lv = ScaledLevels;
             float progress = wd.Duration > 0f ? Mathf.Clamp01(WaveElapsed / wd.Duration) : Mathf.Clamp01(WaveElapsed / 90f);
-            float rate = Mathf.Lerp(wd.SpawnRateStart, wd.SpawnRateEnd, progress) * (1f + GameDatabase.Cfg("LevelSpawnGrowth", 0.03f) * lv);
-            if (!grace) spawnAcc += rate * dt;
+            float rate = Mathf.Lerp(wd.SpawnRateStart, wd.SpawnRateEnd, progress) * (1f + GameDatabase.Cfg("LevelSpawnGrowth", 0.03f) * lv)
+                         * TutorialSpawnScale;
+            if (!grace && !DebugNoSpawns) spawnAcc += rate * dt;
             int alive = Ecs.EnemyCount;
             int cap = Mathf.Min(Mathf.RoundToInt(wd.MaxAlive * (1f + GameDatabase.Cfg("LevelMaxAliveGrowth", 0.025f) * lv)), maxEnemies);
             float eliteChance = wd.EliteChance + (Run.Wave > 1 ? GameDatabase.Cfg("LevelEliteGrowth", 0.004f) * lv : 0f);
@@ -293,7 +295,6 @@ namespace DiceMania.Game
             waveClearTimer = 2.2f;
             Audio.Play(SfxPlayer.Id.WaveClear);
             if (!BossAlive) ShowBanner("WAVE " + Run.Wave + " CLEARED", new Color(0.5f, 1f, 0.6f), 2.2f);
-            if (Run.Wave == 1) MetaProgress.Data.SeenTutorial = true;
             MetaProgress.Save(); // keeps the lifetime kill tallies even if the run is quit later
             CancelCopyAim();
             SetState(GameState.WaveClear);
@@ -416,6 +417,7 @@ namespace DiceMania.Game
             Ecs.ClearRun();
             EndCopy();
             Run = null;
+            TutorialActive = false;
             ClearAbilities();
             Floaters.Clear();
             Rig.Snap(Vector3.zero);

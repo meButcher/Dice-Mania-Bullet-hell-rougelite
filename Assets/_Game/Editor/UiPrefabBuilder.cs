@@ -88,6 +88,16 @@ namespace DiceMania.EditorTools
                         ui.TutorialHint.rectTransform.anchoredPosition = new Vector2(ui.TutorialHint.rectTransform.anchoredPosition.x, 170f);
                     added.Add("Panel_HUD/BottomCenter (ability bar)");
                 }
+                if (ui != null && ui.Hud != null && ui.BossPowerBar == null)
+                {
+                    BuildBossBar(ui.Hud.transform, ui);
+                    added.Add("Panel_HUD/BossPowers (boss power slots Z / X / C)");
+                }
+                if (ui != null && ui.AbilitySlots != null && ui.AbilitySlots.Length > 0 && ui.AbilitySlots[0].NameOutline == null)
+                {
+                    foreach (var sl in ui.AbilitySlots) sl.NameOutline = NameOutline(sl.Name);
+                    added.Add("ability button name outlines");
+                }
                 if (ui != null && ui.Menu != null && ui.PageHome != null && ui.PageDev == null)
                 {
                     var backs = new System.Collections.Generic.List<ButtonUi>(ui.BackButtons ?? new ButtonUi[0]);
@@ -125,6 +135,24 @@ namespace DiceMania.EditorTools
                     inked++;
                 }
                 if (inked > 0) added.Add($"ink outlines on {inked} text label(s)");
+                // Codex pages (heroes, enemies & bosses, abilities) and their buttons, plus the Tutorial button.
+                if (ui != null && (AddCodexClip(ui.CodexHeroes) | AddCodexClip(ui.CodexBestiary) | AddCodexClip(ui.CodexAbilities)))
+                    added.Add("codex 'in action' clips (and the detail layout moved aside for them)");
+                if (ui != null && ui.Menu != null && ui.PageHome != null && (ui.CodexHeroes == null || ui.CodexHeroes.Root == null))
+                {
+                    var backs = new System.Collections.Generic.List<ButtonUi>(ui.BackButtons ?? new ButtonUi[0]);
+                    BuildCodex(ui.Menu.transform, ui.PageHome.transform, ui, backs);
+                    ui.BackButtons = backs.ToArray();
+                    added.Add("Panel_Menu/Page_Heroes, Page_Bestiary, Page_Abilities + their buttons and the Tutorial button on Page_Home");
+                }
+                // The guided tutorial's card.
+                if (ui != null && (ui.Tutorial == null || ui.Tutorial.Root == null))
+                {
+                    BuildTutorial(root.transform, ui);
+                    var banner = root.transform.Find("Panel_Banner");
+                    if (banner != null) ui.Tutorial.Root.transform.SetSiblingIndex(banner.GetSiblingIndex());
+                    added.Add("Panel_Tutorial (guided tutorial card)");
+                }
                 if (ui != null) IsolateDynamicPanels(ui, added);
                 if (added.Count > 0)
                 {
@@ -363,6 +391,7 @@ namespace DiceMania.EditorTools
             BuildForge(t, ui);
             BuildPause(t, ui);
             BuildEnd(t, ui);
+            BuildTutorial(t, ui);
             var banner = PanelRoot(t, "Panel_Banner").transform;
             ui.Banner = Txt(TC(banner, "Banner", 150, 1280, 50), "", 30, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
             IsolateDynamicPanels(ui, null);
@@ -387,6 +416,7 @@ namespace DiceMania.EditorTools
             if (Isolate(ui.FloaterLayer != null ? ui.FloaterLayer.gameObject : null, false)) added?.Add("own Canvas on Panel_Floaters");
             if (Isolate(fx != null ? fx.gameObject : null, false)) added?.Add("own Canvas on Panel_ScreenFx");
             if (Isolate(ui.Hud, true)) added?.Add("own Canvas on Panel_HUD");
+            if (ui.Tutorial != null && Isolate(ui.Tutorial.Root, true)) added?.Add("own Canvas on Panel_Tutorial");
             int quiet = 0;
             foreach (var g in new[] { ui.FloaterLayer != null ? ui.FloaterLayer.gameObject : null, fx != null ? fx.gameObject : null })
                 if (g != null)
@@ -528,6 +558,7 @@ namespace DiceMania.EditorTools
 
             // ---- Centre: tutorial line, Morph target label, touch joystick ----
             BuildAbilityBar(h, ui);
+            BuildBossBar(h, ui);
             ui.TutorialHint = Txt(Node(h, "TutorialHint", BCa, BCa, new Vector2(0, 170), new Vector2(1200, 24)),
                 TutorialText, 16, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.85f));
             var mh = Node(h, "MorphHint", BLa, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(320, 22));
@@ -557,6 +588,7 @@ namespace DiceMania.EditorTools
                 Img(C(r, "CooldownBack", 0, 0, 96, 96), new Color(0f, 0f, 0f, 0.45f), ringThin);
                 slot.CooldownFill = Filled(C(r, "CooldownRing", 0, 0, 96, 96), Color.white, Image.FillMethod.Radial360, ringThin);
                 slot.Name = Txt(C(r, "Name", 0, 7, 92, 22), "", 13, TextAnchor.MiddleCenter, DarkText, FontStyle.Bold, false);
+                slot.NameOutline = NameOutline(slot.Name);
                 slot.Info = Txt(C(r, "Info", 0, -11, 92, 18), "", 11, TextAnchor.MiddleCenter, new Color(0.06f, 0.07f, 0.13f, 0.8f), FontStyle.Normal, false);
                 slot.CooldownText = Txt(C(r, "CooldownText", 0, -12, 92, 24), "", 18, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
                 var badge = Node(r, "KeyBadge", TLa, Ca, new Vector2(10, -10), new Vector2(30, 30));
@@ -565,6 +597,50 @@ namespace DiceMania.EditorTools
                 ui.AbilitySlots[i] = slot;
             }
             ui.AbilityBarHint = Txt(Node(bar, "Hint", BCa, BCa, new Vector2(0, 142), new Vector2(640, 22)), "", 14, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.8f));
+        }
+
+        /// <summary>Thin ink outline for a button name, off until the game draws the name light on a dark face.</summary>
+        static Outline NameOutline(Text t)
+        {
+            if (t == null) return null;
+            var ol = t.GetComponent<Outline>() ?? t.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color(0.05f, 0.04f, 0.06f, 0.9f);
+            ol.effectDistance = new Vector2(1.3f, -1.3f);
+            ol.enabled = false;
+            return ol;
+        }
+
+        /// <summary>
+        /// Boss powers: a row of 3 smaller round buttons (Z / X / C) above the dice's ability bar. Beaten bosses' powers go
+        /// here and stay; the dice never touch them. The game shows the row once the first boss power is won.
+        /// </summary>
+        static void BuildBossBar(Transform hud, UiRefs ui)
+        {
+            var bar = Node(hud, "BossPowers", BCa, BCa, new Vector2(0, 128), new Vector2(300, 84));
+            ui.BossPowerBar = bar;
+            ui.BossSlots = new AbilitySlotUi[3];
+            string[] keys = { "Z", "X", "C" };
+            for (int i = 0; i < 3; i++)
+            {
+                var r = Node(bar, "Boss_" + (i + 1), BCa, Ca, new Vector2((i - 1) * 88f, 40f), new Vector2(74, 74));
+                var slot = new AbilitySlotUi { Root = r };
+                slot.Background = Img(r, new Color(1f, 0.85f, 0.5f), glass, true);
+                slot.Selected = Img(C(r, "Selected", 0, 0, 94, 94), new Color(1f, 1f, 1f, 0.95f), ringThin);
+                slot.FaceDisc = Img(C(r, "FaceDisc", 0, 0, 56, 56), Color.white, disc);
+                Img(C(r, "CooldownBack", 0, 0, 74, 74), new Color(0f, 0f, 0f, 0.45f), ringThin);
+                slot.CooldownFill = Filled(C(r, "CooldownRing", 0, 0, 74, 74), Color.white, Image.FillMethod.Radial360, ringThin);
+                slot.Name = Txt(C(r, "Name", 0, 5, 86, 20), "", 11, TextAnchor.MiddleCenter, DarkText, FontStyle.Bold, false);
+                slot.NameOutline = NameOutline(slot.Name);
+                slot.Info = Txt(C(r, "Info", 0, -10, 80, 16), "", 10, TextAnchor.MiddleCenter, new Color(0.06f, 0.07f, 0.13f, 0.8f), FontStyle.Normal, false);
+                slot.CooldownText = Txt(C(r, "CooldownText", 0, -10, 80, 20), "", 15, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+                var badge = Node(r, "KeyBadge", TLa, Ca, new Vector2(8, -8), new Vector2(26, 26));
+                Img(badge, new Color(0.36f, 0.12f, 0.08f, 0.95f), disc);
+                slot.Key = Txt(Stretch(badge, "Key"), keys[i], 13, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold, false);
+                ui.BossSlots[i] = slot;
+            }
+            ui.BossPowerLabel = Txt(Node(bar, "Label", BCa, BCa, new Vector2(-196, 30), new Vector2(90, 20)), "BOSS", 12,
+                TextAnchor.MiddleRight, new Color(1f, 0.85f, 0.5f), FontStyle.Bold);
+            bar.gameObject.SetActive(false);
         }
 
         /// <summary>Dev Mode: draft a run (hero, dice and their faces, wave, boss, level, weapons) to playtest quickly.</summary>
@@ -712,7 +788,157 @@ namespace DiceMania.EditorTools
             ui.HowToText = Txt(C(how.transform, "HowToText", 0, -50, 1120, 420), "", 16, TextAnchor.UpperLeft, Color.white);
             Back(how.transform, ui, backs);
             BuildDevPage(m, hp, ui, backs);
+            BuildCodex(m, hp, ui, backs);
             ui.BackButtons = backs.ToArray();
+        }
+
+        // ================================================================== codex + tutorial
+
+        /// <summary>Home: a CODEX column (Heroes, Enemies &amp; Bosses, Abilities) and a Tutorial button; plus the three pages.</summary>
+        static void BuildCodex(Transform m, Transform home, UiRefs ui, System.Collections.Generic.List<ButtonUi> backs)
+        {
+            Txt(C(home, "CodexLabel", 340, 98, 240, 22), "CODEX", 15, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.6f), FontStyle.Bold);
+            ui.HeroesButton = Btn(C(home, "HeroesButton", 340, 57, 240, 46), "Heroes", 20, Slate, DarkText);
+            ui.BestiaryButton = Btn(C(home, "BestiaryButton", 340, 3, 240, 46), "Enemies & Bosses", 20, Slate, DarkText);
+            ui.AbilitiesButton = Btn(C(home, "AbilitiesButton", 340, -51, 240, 46), "Abilities", 20, Slate, DarkText);
+            ui.TutorialButton = Btn(C(home, "TutorialButton", 340, -105, 240, 46), "Tutorial", 20, new Color(0.25f, 0.55f, 0.3f), Color.white);
+            ui.CodexHeroes = CodexPage(m, "Page_Heroes", "HEROES", 12, true, ui, backs);
+            ui.CodexBestiary = CodexPage(m, "Page_Bestiary", "ENEMIES & BOSSES", 32, false, ui, backs);
+            ui.CodexAbilities = CodexPage(m, "Page_Abilities", "ABILITIES", 96, false, ui, backs);
+        }
+
+        static CodexPageUi CodexPage(Transform m, string name, string header, int entries, bool action, UiRefs ui,
+            System.Collections.Generic.List<ButtonUi> backs)
+        {
+            var page = PanelRoot(m, name);
+            var p = page.transform;
+            var c = new CodexPageUi { Root = page };
+            c.Header = Txt(TC(p, "Header", 160, 1280, 34), header, 30, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            c.Subheader = Txt(TC(p, "SubHeader", 188, 1280, 20), "", 13, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.6f), FontStyle.Normal, false);
+
+            // Left: the scrolling list.
+            var list = TL(p, "List", 40, 206, 300, 392);
+            Img(list, new Color(0.06f, 0.07f, 0.14f, 0.75f), null, true);
+            c.List = list.gameObject.AddComponent<ScrollRect>();
+            var view = Stretch(list, "Viewport");
+            view.offsetMin = new Vector2(4, 4); view.offsetMax = new Vector2(-4, -4);
+            view.gameObject.AddComponent<RectMask2D>();
+            var content = Node(view, "Content", TLa, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0, entries * 34));
+            content.anchorMin = new Vector2(0, 1); content.anchorMax = new Vector2(1, 1);
+            c.ListContent = content;
+            c.List.viewport = view;
+            c.List.content = content;
+            c.List.horizontal = false;
+            c.List.movementType = ScrollRect.MovementType.Clamped;
+            c.List.scrollSensitivity = 34f;
+            c.Entries = new CodexEntryUi[entries];
+            for (int i = 0; i < entries; i++)
+            {
+                var r = Node(content, "Entry_" + i.ToString("00"), new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -i * 34), new Vector2(0, 32));
+                r.anchorMax = new Vector2(1, 1);
+                r.sizeDelta = new Vector2(0, 32);
+                var b = Btn(r, "Entry", 15, PanelLight, Color.white);
+                b.Label.alignment = TextAnchor.MiddleLeft;
+                b.Label.fontStyle = FontStyle.Normal;
+                b.Label.rectTransform.offsetMin = new Vector2(26, 0);
+                b.Label.rectTransform.offsetMax = new Vector2(-6, 0);
+                var sw = Img(Node(r, "Swatch", new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(8, 0), new Vector2(12, 12)), Color.white, disc);
+                c.Entries[i] = new CodexEntryUi { Root = r, Button = b, Swatch = sw };
+            }
+
+            // Right: the picked entry.
+            var det = TL(p, "Detail", 360, 206, 880, 440);
+            Img(det, Panel);
+            c.Accent = Img(TL(det, "Accent", 0, 0, 880, 6), Color.white);
+            c.PortraitBack = Img(TL(det, "PortraitBack", 16, 20, 136, 136), new Color(0.96f, 0.93f, 0.85f, 1f), disc);
+            c.Portrait = Img(TL(det, "Portrait", 16, 20, 136, 136), Color.white);
+            c.Portrait.preserveAspect = true;
+            c.PortraitGlyph = Txt(TL(det, "PortraitGlyph", 16, 20, 136, 136), "", 54, TextAnchor.MiddleCenter, DarkText, FontStyle.Bold, false);
+            c.Title = Label(det, "Title", 168, 16, 696, 40, "", 28, TextAnchor.MiddleLeft, Color.white, FontStyle.Bold);
+            c.Tag = Label(det, "Tag", 168, 56, 696, 24, "", 15, TextAnchor.MiddleLeft, new Color(1f, 0.85f, 0.45f));
+            CodexClip(det, c);
+            var bodyView = TL(det, "BodyScroll", 512, 90, 352, 338);
+            Img(bodyView, new Color(0, 0, 0, 0.001f), null, true);   // catches the mouse wheel
+            bodyView.gameObject.AddComponent<RectMask2D>();
+            c.BodyScroll = bodyView.gameObject.AddComponent<ScrollRect>();
+            var bodyContent = Node(bodyView, "Content", TLa, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0, 340));
+            bodyContent.anchorMin = new Vector2(0, 1); bodyContent.anchorMax = new Vector2(1, 1);
+            bodyContent.sizeDelta = new Vector2(-12, 340);
+            c.Body = Txt(bodyContent, "", 15, TextAnchor.UpperLeft, new Color(1, 1, 1, 0.9f), FontStyle.Normal, false);
+            c.Body.lineSpacing = 1.1f;
+            var fit = bodyContent.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            c.BodyContent = bodyContent;
+            c.BodyScroll.viewport = bodyView;
+            c.BodyScroll.content = bodyContent;
+            c.BodyScroll.horizontal = false;
+            c.BodyScroll.movementType = ScrollRect.MovementType.Clamped;
+            c.BodyScroll.scrollSensitivity = 30f;
+            if (action) c.Action = Btn(TL(det, "ActionButton", 16, 170, 136, 40), "Select", 16, Slate, DarkText);
+            Back(p, ui, backs);
+            return c;
+        }
+
+        /// <summary>The codex detail's "in action" clip: a framed 320 x 200 picture under the title, with a caption.</summary>
+        static void CodexClip(Transform det, CodexPageUi c)
+        {
+            c.ClipFrame = Img(TL(det, "ClipFrame", 168, 90, 328, 208), new Color(0.12f, 0.09f, 0.08f, 1f), null);
+            c.Clip = TL(det, "Clip", 172, 94, 320, 200).gameObject.AddComponent<RawImage>();
+            c.Clip.raycastTarget = false;
+            c.ClipCaption = Label(det, "ClipCaption", 168, 300, 328, 18, "IN ACTION", 12, TextAnchor.MiddleLeft, new Color(1f, 1f, 1f, 0.55f), FontStyle.Bold);
+        }
+
+        static void Place(Component c, float x, float y, float w, float h)
+        {
+            if (c == null) return;
+            var rt = (RectTransform)c.transform;
+            rt.anchoredPosition = new Vector2(x, -y);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+
+        /// <summary>
+        /// Older prefabs: adds the clip to a codex page and moves the portrait, title and text aside for it - only if they
+        /// are still exactly where the builder first put them (your own layout edits are left alone).
+        /// </summary>
+        static bool AddCodexClip(CodexPageUi c)
+        {
+            if (c == null || c.Root == null || c.Clip != null || c.Portrait == null) return false;
+            var det = c.Portrait.transform.parent;
+            var prt = c.Portrait.rectTransform;
+            if (prt.anchoredPosition == new Vector2(16, -20) && prt.sizeDelta == new Vector2(200, 200))
+            {
+                Place(c.PortraitBack, 16, 20, 136, 136);
+                Place(c.Portrait, 16, 20, 136, 136);
+                Place(c.PortraitGlyph, 16, 20, 136, 136);
+                if (c.PortraitGlyph != null) c.PortraitGlyph.fontSize = 54;
+                Place(c.Title, 168, 16, 696, 40);
+                Place(c.Tag, 168, 56, 696, 24);
+                Place(c.BodyScroll, 512, 90, 352, 338);
+                if (c.Action != null && c.Action.Button != null) Place(c.Action.Button, 16, 170, 136, 40);
+            }
+            CodexClip(det, c);
+            return true;
+        }
+
+        /// <summary>The guided tutorial: a card at the top centre with the step, a progress line and Skip, and a pointer ring.</summary>
+        static void BuildTutorial(Transform t, UiRefs ui)
+        {
+            var root = PanelRoot(t, "Panel_Tutorial");
+            var p = root.transform;
+            var tu = new TutorialUi { Root = root };
+            tu.Pointer = C(p, "Pointer", 0, 0, 140, 140);
+            tu.PointerImage = Img(tu.Pointer, new Color(1f, 0.85f, 0.3f, 0.95f), ringThin);
+            var card = TC(p, "Card", 96, 620, 108);
+            tu.Card = card;
+            Img(card, new Color(0.06f, 0.07f, 0.14f, 0.9f));
+            tu.Accent = Img(TL(card, "Accent", 0, 0, 620, 4), Gold);
+            tu.Title = Label(card, "Title", 16, 10, 470, 24, "TUTORIAL", 15, TextAnchor.MiddleLeft, Gold, FontStyle.Bold);
+            tu.Body = Label(card, "Body", 16, 38, 588, 56, "", 16, TextAnchor.UpperLeft, Color.white);
+            Img(TL(card, "ProgressBack", 16, 98, 588, 4), new Color(1f, 1f, 1f, 0.12f));
+            tu.ProgressFill = Filled(TL(card, "ProgressFill", 16, 98, 588, 4), Gold, Image.FillMethod.Horizontal);
+            tu.Skip = Btn(TR(card, "SkipButton", 10, 8, 120, 26), "Skip tutorial", 12, Muted, Color.white);
+            ui.Tutorial = tu;
+            root.SetActive(false);
         }
 
         static CardSlot OfferCard(Transform p, int i)

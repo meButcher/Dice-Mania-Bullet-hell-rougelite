@@ -36,10 +36,16 @@ namespace DiceMania.Presentation
             }
         }
 
+        /// <summary>Two shoes. They swing with the walk cycle from the hip (the legs' top, or just under the body).</summary>
         static void Feet(InkMesh m, float x, float gap, float r, Color c)
         {
             for (int s = -1; s <= 1; s += 2)
+            {
+                m.SetLimb(s < 0 ? InkMesh.LegL : InkMesh.LegR, hipY);
                 m.Ellipsoid(new Vector3(x, -0.5f + r * 0.6f, s * gap * 0.5f), new Vector3(r * 1.3f, r * 0.6f, r), c, 1);
+            }
+            m.Body();
+            hipY = -0.2f;
         }
 
         // ------------------------------------------------------------------ the hero
@@ -53,8 +59,10 @@ namespace DiceMania.Presentation
             m.Box(new Vector3(0.2f, -0.02f, 0f), new Vector3(0.1f, 0.22f, 0.06f), TintLight(0.55f), Rot(0, 0, -18)); // collar placket
             for (int s = -1; s <= 1; s += 2)
             {
+                m.SetLimb(s < 0 ? InkMesh.ArmL : InkMesh.ArmR, 0.02f);
                 m.Ellipsoid(new Vector3(0.02f, -0.14f, s * 0.29f), new Vector3(0.09f, 0.18f, 0.08f), TintDark(0.85f), 1, Rot(s * 12f, 0, 0)); // arm
                 m.Sphere(new Vector3(0.05f, -0.31f, s * 0.31f), 0.06f, Skin, 1);                             // hand
+                m.Body();
             }
             m.Box(new Vector3(-0.26f, -0.1f, 0f), new Vector3(0.16f, 0.34f, 0.34f), Paint(0.42f, 0.36f, 0.24f));  // backpack
             m.Box(new Vector3(-0.17f, -0.04f, 0f), new Vector3(0.03f, 0.3f, 0.36f), Paint(0.3f, 0.25f, 0.17f));   // straps

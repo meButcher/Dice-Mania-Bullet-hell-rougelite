@@ -26,7 +26,7 @@ namespace DiceMania.Data
         public static readonly List<WaveDef> Waves = new List<WaveDef>();
         public static readonly List<MetaDef> Meta = new List<MetaDef>();
         public static readonly List<MeleeWeaponDef> MeleeWeapons = new List<MeleeWeaponDef>();
-        /// <summary>Boss powers (BossAbilities sheet): put in an ability slot after beating that boss. Never on dice or in the shop.</summary>
+        /// <summary>Boss powers (BossAbilities sheet): go in their own boss slots (Z / X / C) after beating that boss. Never on dice or in the shop.</summary>
         public static readonly List<FaceDef> BossPowers = new List<FaceDef>();
 
         public static bool Loaded { get; private set; }

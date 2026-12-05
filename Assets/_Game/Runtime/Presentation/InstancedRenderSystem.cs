@@ -128,8 +128,10 @@ namespace DiceMania.Presentation
         public static System.Action AfterDraw;
 
         readonly Vector4[] colorBuf = new Vector4[Batch];
+        readonly Vector4[] walkBuf = new Vector4[Batch];
         MaterialPropertyBlock[] blocks;
         static readonly int ColorId = Shader.PropertyToID("_Color");
+        static readonly int WalkId = Shader.PropertyToID("_Walk");
 
         protected override void OnCreate()
         {
@@ -147,6 +149,7 @@ namespace DiceMania.Presentation
             public NativeArray<int> Offsets;       // MeshCount + 1
             public NativeArray<Matrix4x4> Matrices;
             public NativeArray<Vector4> Colors;
+            public NativeArray<Vector4> Walks;     // per instance: walk phase, stride amount (WalkCycleSystem)
 
             public void Execute()
             {
@@ -193,6 +196,7 @@ namespace DiceMania.Presentation
                         int idx = Offsets[v.Mesh] + counts[v.Mesh]++;
                         Matrices[idx] = float4x4.TRS(new float3(p.x, v.Y, p.y), quaternion.RotateY(v.RotY), scale * ModelScale[v.Mesh]);
                         Colors[idx] = c;
+                        Walks[idx] = new Vector4(v.WalkPhase, v.Walk, 0f, 0f);
                     }
                     if ((v.Fx & VisualFx.Trail) != 0 && v.TrailLen > 0.05f)
                     {
@@ -203,6 +207,7 @@ namespace DiceMania.Presentation
                         Matrices[idx] = float4x4.TRS(new float3(center.x, v.Y, center.y), quaternion.RotateY(v.Heading),
                             new float3(v.TrailLen, 1f, width));
                         Colors[idx] = new float4(math.lerp(v.Color.xyz, new float3(1f), 0.25f), 0.9f);
+                        Walks[idx] = Vector4.zero;
                     }
                     if ((v.Fx & VisualFx.Halo) != 0)
                     {
@@ -210,6 +215,7 @@ namespace DiceMania.Presentation
                         int idx = Offsets[glow] + counts[glow]++;
                         Matrices[idx] = float4x4.TRS(new float3(p.x, v.Y, p.y), quaternion.identity, new float3(hs, 1f, hs));
                         Colors[idx] = new float4(c.xyz, 0.32f);   // marker halo (alpha-blended)
+                        Walks[idx] = Vector4.zero;
                     }
                 }
             }
@@ -226,9 +232,10 @@ namespace DiceMania.Presentation
             var offsets = new NativeArray<int>(modelCount + 1, Allocator.TempJob);
             var mats = new NativeArray<Matrix4x4>(cap, Allocator.TempJob);
             var cols = new NativeArray<Vector4>(cap, Allocator.TempJob);
+            var walks = new NativeArray<Vector4>(cap, Allocator.TempJob);
             var modelScale = new NativeArray<float3>(modelCount, Allocator.TempJob);
             for (int i = 0; i < modelCount; i++) modelScale[i] = RenderAssets.Scales[i];
-            new BuildJob { Pos = pos, Vis = vis, ModelScale = modelScale, Offsets = offsets, Matrices = mats, Colors = cols }.Run();
+            new BuildJob { Pos = pos, Vis = vis, ModelScale = modelScale, Offsets = offsets, Matrices = mats, Colors = cols, Walks = walks }.Run();
 
             var bounds = new Bounds(Vector3.zero, new Vector3(400f, 60f, 400f));
             int blockIdx = 0;
@@ -239,6 +246,7 @@ namespace DiceMania.Presentation
                 {
                     int count = math.min(Batch, end - s);
                     NativeArray<Vector4>.Copy(cols, s, colorBuf, 0, count);
+                    NativeArray<Vector4>.Copy(walks, s, walkBuf, 0, count);
                     if (blockIdx >= blocks.Length)
                     {
                         System.Array.Resize(ref blocks, blocks.Length * 2);
@@ -246,6 +254,7 @@ namespace DiceMania.Presentation
                     }
                     var mpb = blocks[blockIdx++];
                     mpb.SetVectorArray(ColorId, colorBuf);
+                    mpb.SetVectorArray(WalkId, walkBuf);
                     var rp = new RenderParams(RenderAssets.Materials[m])
                     {
                         matProps = mpb,
@@ -257,7 +266,7 @@ namespace DiceMania.Presentation
                 }
             }
 
-            pos.Dispose(); vis.Dispose(); offsets.Dispose(); mats.Dispose(); cols.Dispose(); modelScale.Dispose();
+            pos.Dispose(); vis.Dispose(); offsets.Dispose(); mats.Dispose(); cols.Dispose(); walks.Dispose(); modelScale.Dispose();
             AfterDraw?.Invoke();
         }
     }
